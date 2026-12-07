@@ -12,6 +12,7 @@ import { format } from "date-fns"
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { CallCard } from "../components/CallCard"
+import { BalanceFlow } from "../components/Balance"
 import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
@@ -26,7 +27,7 @@ const todayKey = () => fmt(new Date(), "yyyy-MM-dd")
 
 export function Home() {
   const navigate = useNavigate()
-  const { calls, categories, documents, patchCall } = useWorkspace()
+  const { calls, categories, documents, expenses, patchCall } = useWorkspace()
   const { openNewCall, openNewDoc, setPreviewDocId } = useUI()
   const [callView, setCallView] = useState<"galerie" | "calendrier">("galerie")
 
@@ -255,6 +256,24 @@ export function Home() {
                     ))}
                   </ul>
                 )}
+              </section>
+
+              <section className="panel panel--money" onClick={() => navigate("/depenses")}>
+                <div className="panel-head">
+                  <span className="section-title">Dépenses</span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label="Nouvelle dépense"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      navigate("/depenses?nouvelle=1")
+                    }}
+                  >
+                    <PlusIcon size={14} />
+                  </button>
+                </div>
+                <BalanceFlow expenses={expenses} compact />
               </section>
 
               <section className="panel panel--minical">

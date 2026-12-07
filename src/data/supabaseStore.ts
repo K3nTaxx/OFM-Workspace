@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { FILES_BUCKET } from "../lib/supabase"
 import { normalizeSummary } from "../lib/summaryMarkdown"
-import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Note } from "./types"
+import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, ExpenseInput, Note } from "./types"
 
 type Row = Record<string, unknown>
 
@@ -104,6 +104,34 @@ const toNote = (r: Row): Note => ({
   createdAt: r.created_at as string,
   updatedAt: r.updated_at as string,
 })
+
+const toExpense = (r: Row): Expense => ({
+  id: r.id as string,
+  kind: r.kind as Expense["kind"],
+  amountCents: r.amount_cents as number,
+  label: (r.label as string) ?? null,
+  paidBy: r.paid_by as string,
+  forWhom: (r.for_whom as string[]) ?? [],
+  date: r.date as string,
+  createdBy: (r.created_by as string) ?? null,
+  createdAt: r.created_at as string,
+  updatedAt: r.updated_at as string,
+})
+
+const fromExpense = (e: ExpenseInput): Row => {
+  const row: Row = {}
+  const map: [keyof ExpenseInput, string][] = [
+    ["kind", "kind"],
+    ["amountCents", "amount_cents"],
+    ["label", "label"],
+    ["paidBy", "paid_by"],
+    ["forWhom", "for_whom"],
+    ["date", "date"],
+    ["createdBy", "created_by"],
+  ]
+  for (const [k, col] of map) if (k in e) row[col] = e[k] ?? null
+  return row
+}
 
 export function createSupabaseStore(sb: SupabaseClient, currentMember: () => string | null): DataStore {
   const store: DataStore = {
@@ -221,6 +249,22 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
       must(await sb.from("notes").delete().eq("id", id))
     },
 
+    async listExpenses() {
+      return must(await sb.from("expenses").select("*").order("date", { ascending: false })).map(toExpense)
+    },
+
+    async createExpense(input) {
+      return toExpense(must(await sb.from("expenses").insert(fromExpense({ ...input, createdBy: currentMember() })).select().single()))
+    },
+
+    async updateExpense(id, patch) {
+      return toExpense(must(await sb.from("expenses").update(fromExpense(patch)).eq("id", id).select().single()))
+    },
+
+    async deleteExpense(id) {
+      must(await sb.from("expenses").delete().eq("id", id))
+    },
+
     subscribe(onChange) {
       const channel = sb
         .channel("workspace-ofm")
@@ -228,6 +272,7 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
         .on("postgres_changes", { event: "*", schema: "public", table: "documents" }, onChange)
         .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, onChange)
         .on("postgres_changes", { event: "*", schema: "public", table: "notes" }, onChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, onChange)
         .subscribe()
       return () => {
         sb.removeChannel(channel)

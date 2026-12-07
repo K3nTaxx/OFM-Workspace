@@ -101,6 +101,26 @@ export interface Note {
 
 export type NoteInput = Partial<Pick<Note, "title" | "blocks" | "pinned">>
 
+/**
+ * Dépense partagée (« expense ») ou remboursement (« settlement »), visible par toute l'équipe.
+ * `paidBy` a payé `amountCents` pour les personnes de `forWhom`, à parts égales. Un remboursement de Logan à Quentin :
+ * paidBy = logan, forWhom = [quentin].
+ */
+export interface Expense {
+  id: string
+  kind: "expense" | "settlement"
+  amountCents: number
+  label?: string | null
+  paidBy: string
+  forWhom: string[]
+  date: string // AAAA-MM-JJ
+  createdBy?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type ExpenseInput = Partial<Omit<Expense, "id" | "createdAt" | "updatedAt">>
+
 export interface DataStore {
   readonly mode: "demo" | "supabase"
   listCalls(): Promise<Call[]>
@@ -126,6 +146,12 @@ export interface DataStore {
   createNote(input: NoteInput): Promise<Note>
   updateNote(id: string, patch: NoteInput): Promise<Note>
   deleteNote(id: string): Promise<void>
+
+  /** Dépenses et remboursements de l'équipe. */
+  listExpenses(): Promise<Expense[]>
+  createExpense(input: ExpenseInput): Promise<Expense>
+  updateExpense(id: string, patch: ExpenseInput): Promise<Expense>
+  deleteExpense(id: string): Promise<void>
 
   /** Prévient quand quelqu'un (soi-même ou l'autre compte) modifie les données. */
   subscribe(onChange: () => void): () => void

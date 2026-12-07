@@ -8,6 +8,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   SignOutIcon,
+  WalletIcon,
 } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
@@ -91,8 +92,8 @@ export function ProfileButton({ className = "" }: { className?: string }) {
 }
 
 /**
- * Barre d'onglets du téléphone (façon iOS) : Accueil, Appels (galerie ou calendrier), Notes, Bibliothèque, Rechercher.
- * Toucher l'onglet déjà ouvert remonte la page tout en haut.
+ * Barre d'onglets du téléphone (façon iOS) : Accueil, Appels (galerie ou calendrier), Notes, Dépenses, Bibliothèque,
+ * et la recherche à part, en bouton rond à droite (comme iOS 26). Toucher l'onglet ouvert remonte la page en haut.
  */
 export function TabBar() {
   const navigate = useNavigate()
@@ -104,6 +105,7 @@ export function TabBar() {
     { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/", to: "/" },
     { key: "calls", label: "Appels", Icon: PlayCircleIcon, active: pathname.startsWith("/appels"), to: view === "calendrier" ? "/appels?vue=calendrier" : "/appels" },
     { key: "notes", label: "Notes", Icon: NotePencilIcon, active: pathname === "/notes", to: "/notes" },
+    { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
     { key: "search", label: "Rechercher", Icon: MagnifyingGlassIcon, active: paletteOpen, to: null },
   ]
@@ -113,8 +115,9 @@ export function TabBar() {
         <button
           key={key}
           type="button"
-          className="tabbar-item"
+          className={`tabbar-item${to ? "" : " tabbar-item--search"}`}
           data-active={active}
+          aria-label={label}
           onClick={() => {
             if (!to) return setPaletteOpen(true)
             if (active && pathname === to.split("?")[0]) {
@@ -185,6 +188,7 @@ export function Sidebar() {
             active={pathname === "/notes"}
             onClick={() => navigate("/notes")}
           />
+          <NavItem icon={<WalletIcon size={17} />} label="Dépenses" active={pathname === "/depenses"} onClick={() => navigate("/depenses")} />
         </div>
 
         <div className="nav-group">

@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider"
 import { supabase } from "../lib/supabase"
 import { createDemoStore } from "./demoStore"
 import { createSupabaseStore } from "./supabaseStore"
-import type { Call, Category, DataStore, DocumentItem, Note, NoteInput } from "./types"
+import type { Call, Category, DataStore, DocumentItem, Expense, Note, NoteInput } from "./types"
 
 interface WorkspaceValue {
   store: DataStore
@@ -16,6 +16,8 @@ interface WorkspaceValue {
   notes: Note[]
   /** Modifie une note : affichée tout de suite, enregistrée ensuite. */
   patchNote: (id: string, patch: NoteInput) => Promise<void>
+  /** Dépenses et remboursements de l'équipe, les plus récents d'abord. */
+  expenses: Expense[]
   loaded: boolean
   refresh: () => Promise<void>
 }
@@ -36,6 +38,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [notes, setNotes] = useState<Note[]>([])
+  const [expenses, setExpenses] = useState<Expense[]>([])
   const [loaded, setLoaded] = useState(false)
   const latestCalls = useRef<Call[]>([])
   const lastRefresh = useRef(0)
@@ -44,14 +47,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Si plusieurs rafraîchissements se croisent (sauvegarde, temps réel, autre onglet), seul le dernier lancé compte
     const id = ++lastRefresh.current
     try {
-      const [c, cat, d, n] = await Promise.all([
+      const [c, cat, d, n, e] = await Promise.all([
         store.listCalls(),
         store.listCategories(),
         store.listDocuments(),
         // Sans la table des notes (base pas encore mise à jour), le reste du logiciel fonctionne quand même
         store.listNotes().catch(() => [] as Note[]),
+        store.listExpenses().catch(() => [] as Expense[]),
       ])
       if (id !== lastRefresh.current) return
+      setExpenses(e.sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))))
       setNotes(n.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
       latestCalls.current = c.sort((a, b) => (a.date === b.date ? b.number - a.number : b.date.localeCompare(a.date)))
       setCalls(latestCalls.current)
@@ -104,8 +109,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, loaded, refresh }),
-    [store, patchCall, calls, categories, documents, notes, patchNote, loaded, refresh],
+    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, loaded, refresh }),
+    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, loaded, refresh],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }

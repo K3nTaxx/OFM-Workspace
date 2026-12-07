@@ -46,6 +46,10 @@
   --orange: #ff9f0a;
   --yellow: #ffd60a;
 
+  /* Couleur de chacun dans les graphiques de la page Dépenses (vérifiées pour le daltonisme) */
+  --member-quentin: #4a8fe7;
+  --member-logan: #3fb67a;
+
   /* Pastilles (étiquettes) façon Notion sombre */
   --tag-gray-bg: rgba(155, 155, 160, 0.16);
   --tag-gray-fg: #b4b4ba;

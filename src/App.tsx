@@ -10,6 +10,7 @@ import { DocumentPreview } from "./features/DocumentPreview"
 import { NewCallSheet } from "./features/NewCallSheet"
 import { NewDocumentSheet } from "./features/NewDocumentSheet"
 import { CallDetail } from "./pages/CallDetail"
+import { Expenses } from "./pages/Expenses"
 import { Calls } from "./pages/Calls"
 import { Home } from "./pages/Home"
 import { Library } from "./pages/Library"
@@ -77,6 +78,7 @@ function Pages() {
             <Route path="/appels/:id" element={<CallDetail />} />
             <Route path="/bibliotheque" element={<Library />} />
             <Route path="/notes" element={<Notes />} />
+            <Route path="/depenses" element={<Expenses />} />
             <Route path="*" element={<Home />} />
           </Routes>
         </ViewError>

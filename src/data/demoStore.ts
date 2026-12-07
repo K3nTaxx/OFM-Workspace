@@ -3,8 +3,8 @@
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval"
 import { makeDemoPdf } from "../lib/demoPdf"
 import { normalizeSummary } from "../lib/summaryMarkdown"
-import { SEED_CATEGORIES, buildSeedCalls, buildSeedDocuments, buildSeedNotes, DEMO_TRANSCRIPT } from "./seed"
-import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Note, TranscriptFile } from "./types"
+import { SEED_CATEGORIES, buildSeedCalls, buildSeedDocuments, buildSeedExpenses, buildSeedNotes, DEMO_TRANSCRIPT } from "./seed"
+import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, Note, TranscriptFile } from "./types"
 
 const KEY = "ofm.demo.v1"
 
@@ -14,6 +14,8 @@ interface DemoState {
   documents: DocumentItem[]
   /** Notes de chaque compte (« owner » = quentin ou logan) ; absent des anciennes sauvegardes. */
   notes?: (Note & { owner: string })[]
+  /** Dépenses partagées ; absent des anciennes sauvegardes (rempli avec les exemples). */
+  expenses?: Expense[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -104,6 +106,49 @@ export function createDemoStore(currentMember: () => string | null): DataStore {
 
     async deleteNote(id) {
       state = { ...state, notes: (state.notes ?? []).filter((n) => n.id !== id) }
+      save()
+    },
+
+    async listExpenses() {
+      if (!state.expenses) {
+        state.expenses = buildSeedExpenses()
+        localStorage.setItem(KEY, JSON.stringify(state))
+      }
+      return [...state.expenses]
+    },
+
+    async createExpense(input) {
+      const at = now()
+      const expense: Expense = {
+        id: uid(),
+        kind: input.kind ?? "expense",
+        amountCents: input.amountCents ?? 0,
+        label: input.label ?? null,
+        paidBy: input.paidBy ?? currentMember() ?? "quentin",
+        forWhom: input.forWhom ?? [],
+        date: input.date ?? at.slice(0, 10),
+        createdBy: currentMember(),
+        createdAt: at,
+        updatedAt: at,
+      }
+      state = { ...state, expenses: [...(state.expenses ?? []), expense] }
+      save()
+      return expense
+    },
+
+    async updateExpense(id, patch) {
+      let updated: Expense | undefined
+      state = {
+        ...state,
+        expenses: (state.expenses ?? []).map((e) => (e.id === id ? (updated = { ...e, ...patch, updatedAt: now() }) : e)),
+      }
+      save()
+      if (!updated) throw new Error("Dépense introuvable")
+      return updated
+    },
+
+    async deleteExpense(id) {
+      state = { ...state, expenses: (state.expenses ?? []).filter((e) => e.id !== id) }
       save()
     },
 

@@ -10,6 +10,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   UploadSimpleIcon,
+  WalletIcon,
 } from "@phosphor-icons/react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -75,7 +76,16 @@ export function CommandPalette() {
       { id: "go-cal", group: "Aller à", label: "Calendrier", icon: <CalendarBlankIcon size={16} />, keywords: "calendrier mois", run: go("/appels?vue=calendrier") },
       { id: "go-lib", group: "Aller à", label: "Bibliothèque", icon: <BooksIcon size={16} />, keywords: "bibliotheque pdf documents", run: go("/bibliotheque") },
       { id: "go-notes", group: "Aller à", label: "Notes", icon: <NotePencilIcon size={16} />, keywords: "notes bloc-notes", run: go("/notes") },
+      { id: "go-money", group: "Aller à", label: "Dépenses", icon: <WalletIcon size={16} />, keywords: "depenses argent solde rembourser doit", run: go("/depenses") },
     ]
+    base.splice(2, 0, {
+      id: "new-expense",
+      group: "Actions",
+      label: "Nouvelle dépense",
+      icon: <WalletIcon size={16} />,
+      keywords: "depense argent payer euros achat",
+      run: go("/depenses?nouvelle=1"),
+    })
     base.splice(2, 0, {
       id: "new-note",
       group: "Actions",

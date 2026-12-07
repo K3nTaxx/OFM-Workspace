@@ -2,7 +2,7 @@
 // ce fichier part sur GitHub).
 import { fromLegacy } from "../lib/summaryMarkdown"
 import { addDays, format } from "date-fns"
-import type { Call, Category, DocumentItem, Note, NoteBlock } from "./types"
+import type { Call, Category, DocumentItem, Expense, Note, NoteBlock } from "./types"
 
 const day = (offset: number) => format(addDays(new Date(), offset), "yyyy-MM-dd")
 const iso = (offset: number) => addDays(new Date(), offset).toISOString()
@@ -316,4 +316,25 @@ export function buildSeedNotes(owner: string): Note[] {
       blocks: [b("text", "Une note sert à tout : du texte libre, des cases à cocher, des listes, des intertitres.")],
     },
   ]
+}
+
+/** Dépenses d'exemple (mode démo) : quelques frais de lancement partagés entre Quentin et Logan. */
+export function buildSeedExpenses(): Expense[] {
+  const day = (offset: number) => format(addDays(new Date(), -offset), "yyyy-MM-dd")
+  const both = ["quentin", "logan"]
+  const rows: [number, string, string, string[], number, Expense["kind"]?][] = [
+    [4999, "Abonnement Infloww (1 mois)", "quentin", both, 2],
+    [1200, "Comptes Instagram de test", "logan", both, 5],
+    [2390, "Canva Pro", "quentin", both, 9],
+    [1500, "Proxy 4G", "logan", both, 16],
+    [8900, "Formation chatting", "quentin", both, 38],
+    [3000, "", "logan", ["quentin"], 41],
+    [2000, null as unknown as string, "logan", ["quentin"], 44, "settlement"],
+    [990, "Nom de domaine", "logan", both, 70],
+    [4500, "Téléphone de travail (moitié)", "quentin", both, 96],
+  ]
+  return rows.map(([amountCents, label, paidBy, forWhom, ago, kind = "expense"]) => {
+    const at = new Date(Date.now() - ago * 86_400_000).toISOString()
+    return { id: crypto.randomUUID(), kind, amountCents, label: label || null, paidBy, forWhom, date: day(ago), createdBy: paidBy, createdAt: at, updatedAt: at }
+  })
 }
