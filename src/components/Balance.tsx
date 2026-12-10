@@ -1,17 +1,20 @@
-import { CheckIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, CaretRightIcon, CheckIcon } from "@phosphor-icons/react"
 import { animate } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
 import { useAuth } from "../auth/AuthProvider"
 import type { Expense } from "../data/types"
-import { balances, debts, euros, MEMBERS, memberName } from "../lib/expenses"
+import { balances, debts, euros, MEMBERS, memberName, type Debt } from "../lib/expenses"
 import { Avatar } from "./Controls"
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
-/** Nombre qui défile jusqu'à sa nouvelle valeur (le solde change en direct quand quelqu'un ajoute une dépense). */
-export function useRollingNumber(target: number) {
-  const [shown, setShown] = useState(target)
-  const from = useRef(target)
+/**
+ * Nombre qui défile jusqu'à sa nouvelle valeur (le solde change en direct quand quelqu'un ajoute une dépense).
+ * `start` : valeur d'où il part à l'affichage (0 pour le faire compter à l'arrivée sur la page).
+ */
+export function useRollingNumber(target: number, start = target) {
+  const [shown, setShown] = useState(start)
+  const from = useRef(start)
   useEffect(() => {
     if (reduced() || from.current === target) {
       from.current = target
@@ -31,9 +34,9 @@ export function useRollingNumber(target: number) {
   return Math.round(shown)
 }
 
-/** Phrase du solde, à la deuxième personne pour le compte connecté. */
-export function debtSentence(from: string, to: string, amount: string, me?: string) {
-  if (from === me) return <>Tu dois <b>{amount}</b> à {memberName(to)}</>
+/** Phrase du solde, à la deuxième personne pour le compte connecté (`inline` : au milieu d'une phrase, sans majuscule). */
+export function debtSentence(from: string, to: string, amount: string, me?: string, inline = false) {
+  if (from === me) return <>{inline ? "tu" : "Tu"} dois <b>{amount}</b> à {memberName(to)}</>
   if (to === me) return <>{memberName(from)} te doit <b>{amount}</b></>
   return <>{memberName(from)} doit <b>{amount}</b> à {memberName(to)}</>
 }
@@ -97,6 +100,36 @@ export function BalanceFlow({ expenses, compact = false, action }: { expenses: E
       </div>
       {person(right)}
       {action && <div className="bal-action">{action}</div>}
+    </div>
+  )
+}
+
+/** « Logan te doit », « Tu dois à Logan » : le solde sans le montant. */
+export function debtLabel(debt: Debt | null, me?: string) {
+  if (!debt) return "Vous êtes quittes"
+  if (debt.from === me) return `Tu dois à ${memberName(debt.to)}`
+  if (debt.to === me) return `${memberName(debt.from)} te doit`
+  return `${memberName(debt.from)} doit à ${memberName(debt.to)}`
+}
+
+/** Le solde en une ligne (accueil du téléphone) : celui qui doit, une flèche, celui à qui il doit, et le montant. */
+export function BalanceLine({ expenses }: { expenses: Expense[] }) {
+  const { session } = useAuth()
+  const debt = debts(expenses)[0] ?? null
+  const cents = useRollingNumber(debt?.cents ?? 0)
+  const pair = debt ? [debt.from, debt.to] : MEMBERS.map((m) => m.id)
+  return (
+    <div className="pay-line">
+      <span className="pay-line-pair">
+        <Avatar name={memberName(pair[0])} size={34} />
+        {debt ? <ArrowRightIcon size={15} weight="bold" /> : <CheckIcon size={15} weight="bold" className="pay-line-ok" />}
+        <Avatar name={memberName(pair[1])} size={34} />
+      </span>
+      <span className="pay-line-text">
+        <small>{debtLabel(debt, session?.memberId)}</small>
+        <b className="tnum">{debt ? euros(cents) : "Rien à rendre"}</b>
+      </span>
+      <CaretRightIcon size={16} className="pay-line-go" />
     </div>
   )
 }

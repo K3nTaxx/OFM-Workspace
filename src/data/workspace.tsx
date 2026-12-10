@@ -18,6 +18,8 @@ interface WorkspaceValue {
   patchNote: (id: string, patch: NoteInput) => Promise<void>
   /** Dépenses et remboursements de l'équipe, les plus récents d'abord. */
   expenses: Expense[]
+  /** Vrai dès que les dépenses ont pu être lues : avant, on n'affiche aucun solde (« quittes » serait faux). */
+  expensesReady: boolean
   loaded: boolean
   refresh: () => Promise<void>
 }
@@ -39,6 +41,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [notes, setNotes] = useState<Note[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
+  const [expensesReady, setExpensesReady] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const latestCalls = useRef<Call[]>([])
   const lastRefresh = useRef(0)
@@ -53,10 +56,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         store.listDocuments(),
         // Sans la table des notes (base pas encore mise à jour), le reste du logiciel fonctionne quand même
         store.listNotes().catch(() => [] as Note[]),
-        store.listExpenses().catch(() => [] as Expense[]),
+        store.listExpenses().catch(() => null),
       ])
       if (id !== lastRefresh.current) return
-      setExpenses(e.sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))))
+      if (e) {
+        setExpenses(e.sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))))
+        setExpensesReady(true)
+      }
       setNotes(n.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
       latestCalls.current = c.sort((a, b) => (a.date === b.date ? b.number - a.number : b.date.localeCompare(a.date)))
       setCalls(latestCalls.current)
@@ -109,8 +115,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, loaded, refresh }),
-    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, loaded, refresh],
+    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, loaded, refresh }),
+    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, loaded, refresh],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }

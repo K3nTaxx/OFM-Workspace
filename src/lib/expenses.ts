@@ -1,6 +1,7 @@
 // Calculs de la page Dépenses : montants en centimes (jamais de virgule flottante), soldes, qui doit quoi à qui.
 import { TEAM } from "../data/team"
 import type { Expense } from "../data/types"
+import { fmt } from "./format"
 
 export const MEMBERS = TEAM.map((m) => ({ id: m.id as string, name: m.name as string }))
 export const memberName = (id: string) => MEMBERS.find((m) => m.id === id)?.name ?? id
@@ -91,4 +92,33 @@ export const totalSpent = (expenses: Expense[]) => expenses.reduce((s, e) => s +
 /** Effet d'une ligne sur le solde de `me` : + on me doit plus, − je dois plus. */
 export function effectFor(e: Expense, me: string) {
   return (e.paidBy === me ? e.amountCents : 0) - (shares(e).get(me) ?? 0)
+}
+
+export const monthKey = (d: string) => d.slice(0, 7)
+export const monthName = (key: string, pattern = "LLLL yyyy") => {
+  const label = fmt(`${key}-15`, pattern)
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/** Les n derniers mois (le mois en cours compris), du plus ancien au plus récent. */
+export function lastMonths(n = 6) {
+  const now = new Date()
+  return Array.from({ length: n }, (_, i) => fmt(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 15), "yyyy-MM"))
+}
+
+/** Dépenses rangées par mois, du plus récent au plus ancien. */
+export function byMonth(expenses: Expense[]): [string, Expense[]][] {
+  const map = new Map<string, Expense[]>()
+  for (const e of expenses) map.set(monthKey(e.date), [...(map.get(monthKey(e.date)) ?? []), e])
+  return [...map].sort((a, b) => b[0].localeCompare(a[0]))
+}
+
+/** Une touche du clavier de montant (téléphone) : chiffre, « , » ou « back ». Au plus 6 chiffres et 2 décimales. */
+export function pressKey(amount: string, key: string): string {
+  if (key === "back") return amount.slice(0, -1)
+  const [whole, decimals] = amount.split(",")
+  if (key === ",") return decimals === undefined ? `${amount || "0"},` : amount
+  if (decimals !== undefined) return decimals.length < 2 ? amount + key : amount
+  if (whole === "0") return key
+  return whole.length < 6 ? amount + key : amount
 }

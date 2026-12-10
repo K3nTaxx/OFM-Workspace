@@ -12,7 +12,7 @@ import { format } from "date-fns"
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { CallCard } from "../components/CallCard"
-import { BalanceFlow } from "../components/Balance"
+import { BalanceFlow, BalanceLine } from "../components/Balance"
 import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
@@ -22,12 +22,14 @@ import { useWorkspace } from "../data/workspace"
 import { duration, fmt, plural, relativeDay } from "../lib/format"
 import { summaryExcerpt } from "../lib/summaryMarkdown"
 import { useUI } from "../ui/UIProvider"
+import { useIsMobile } from "../ui/useIsMobile"
 
 const todayKey = () => fmt(new Date(), "yyyy-MM-dd")
 
 export function Home() {
   const navigate = useNavigate()
-  const { calls, categories, documents, expenses, patchCall } = useWorkspace()
+  const { calls, categories, documents, expenses, expensesReady, patchCall } = useWorkspace()
+  const mobile = useIsMobile()
   const { openNewCall, openNewDoc, setPreviewDocId } = useUI()
   const [callView, setCallView] = useState<"galerie" | "calendrier">("galerie")
 
@@ -273,7 +275,7 @@ export function Home() {
                     <PlusIcon size={14} />
                   </button>
                 </div>
-                <BalanceFlow expenses={expenses} compact />
+                {expensesReady && (mobile ? <BalanceLine expenses={expenses} /> : <BalanceFlow expenses={expenses} compact />)}
               </section>
 
               <section className="panel panel--minical">

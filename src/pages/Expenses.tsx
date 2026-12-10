@@ -1,34 +1,28 @@
 import { ArrowsLeftRightIcon, CopyIcon, HandCoinsIcon, PencilSimpleIcon, PlusIcon, ReceiptIcon, TrashIcon } from "@phosphor-icons/react"
+import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useAuth } from "../auth/AuthProvider"
-import { BalanceFlow } from "../components/Balance"
+import { BalanceFlow, debtLabel } from "../components/Balance"
 import { Toolbar } from "../components/Chrome"
 import { Avatar, Kbd, Segmented } from "../components/Controls"
 import type { Expense } from "../data/types"
 import { useWorkspace } from "../data/workspace"
-import { ExpenseSheet, type ExpenseDraft } from "../features/ExpenseSheet"
-import { consumedBy, debts, effectFor, euros, MEMBERS, memberName, paidBy, parseAmount, totalSpent } from "../lib/expenses"
+import { ExpenseSheet } from "../features/ExpenseSheet"
+import { PhoneExpenses } from "../features/PhoneExpenses"
+import type { ExpenseDraft } from "../features/useExpenseForm"
+import { byMonth, consumedBy, debts, effectFor, euros, lastMonths, MEMBERS, memberName, monthKey, monthName, paidBy, parseAmount, totalSpent } from "../lib/expenses"
 import { fmt, plural } from "../lib/format"
 import { useUI } from "../ui/UIProvider"
-
-const monthKey = (d: string) => d.slice(0, 7)
-const monthName = (key: string, pattern = "LLLL yyyy") => {
-  const label = fmt(`${key}-15`, pattern)
-  return label.charAt(0).toUpperCase() + label.slice(1)
-}
-
-/** Les 6 derniers mois (le mois en cours compris), du plus ancien au plus récent. */
-function lastMonths(n = 6) {
-  const now = new Date()
-  return Array.from({ length: n }, (_, i) => fmt(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 15), "yyyy-MM"))
-}
+import { useIsMobile } from "../ui/useIsMobile"
 
 const splitText = (e: Expense) =>
   e.forWhom.length >= MEMBERS.length ? "partagé" : `pour ${e.forWhom.map(memberName).join(" et ")}`
 
 export function Expenses() {
-  const { expenses, store, refresh, loaded } = useWorkspace()
+  const { expenses, expensesReady, store, refresh, loaded } = useWorkspace()
+  const mobile = useIsMobile()
+  const [collapsed, setCollapsed] = useState(false)
   const { session } = useAuth()
   const { openMenu, toast, confirm } = useUI()
   const [params, setParams] = useSearchParams()
@@ -68,16 +62,12 @@ export function Expenses() {
     return () => window.clearTimeout(t)
   }, [expenses, loaded, me, toast])
 
-  const groups = useMemo(() => {
-    const map = new Map<string, Expense[]>()
-    for (const e of expenses) map.set(monthKey(e.date), [...(map.get(monthKey(e.date)) ?? []), e])
-    return [...map].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [expenses])
+  const groups = useMemo(() => byMonth(expenses), [expenses])
 
   const remove = async (e: Expense) => {
     const ok = await confirm({
       title: e.kind === "settlement" ? "Supprimer ce remboursement ?" : "Supprimer cette dépense ?",
-      message: `${euros(e.amountCents)} — le solde sera recalculé sans elle.`,
+      message: `${euros(e.amountCents)} : le solde sera recalculé.`,
       confirmLabel: "Supprimer",
       danger: true,
     })
@@ -99,6 +89,86 @@ export function Expenses() {
     { separator: true },
     { label: "Supprimer…", icon: <TrashIcon size={15} />, danger: true, onSelect: () => remove(e) },
   ]
+
+  const sheet = (
+    <ExpenseSheet
+      draft={draft}
+      onClose={() => setDraft(null)}
+      onSaved={(e) => {
+        known.current?.add(e.id)
+        setFresh(new Set([e.id]))
+        window.setTimeout(() => setFresh(new Set()), 2400)
+      }}
+    />
+  )
+
+  if (mobile) {
+    // Quand les boutons du solde sortent de l'écran, la barre du haut prend le relais : le solde et le « + »
+    const showDebt = collapsed && !!debt
+    return (
+      <>
+        <Toolbar>
+          <div className="toolbar-title pay-title">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={showDebt ? "solde" : "titre"}
+                initial={{ y: showDebt ? 16 : -16, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: showDebt ? -16 : 16, opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}
+              >
+                {showDebt ? (
+                  <>
+                    <small>{debtLabel(debt, me)}</small> <b className="tnum">{euros(debt.cents)}</b>
+                  </>
+                ) : (
+                  "Dépenses"
+                )}
+              </motion.span>
+            </AnimatePresence>
+          </div>
+          <div className="toolbar-group">
+            <AnimatePresence initial={false}>
+              {collapsed && (
+                <motion.button
+                  type="button"
+                  className="btn btn--primary"
+                  aria-label="Nouvelle dépense"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.14 } }}
+                  transition={{ type: "spring", stiffness: 520, damping: 28 }}
+                  onClick={() => setDraft({ mode: "new" })}
+                >
+                  <PlusIcon size={15} />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
+        </Toolbar>
+
+        <div className="page-scroll">
+          <PhoneExpenses
+            expenses={expenses}
+            ready={expensesReady}
+            me={me}
+            debt={debt}
+            fresh={fresh}
+            onAdd={() => setDraft({ mode: "new" })}
+            onSettle={settle}
+            onOpen={(e) => setDraft({ mode: "edit", expense: e })}
+            onDelete={remove}
+            onMenu={(ev, e) => {
+              ev.preventDefault()
+              openMenu(ev, menuFor(e))
+            }}
+            onCollapse={setCollapsed}
+          />
+        </div>
+        {sheet}
+      </>
+    )
+  }
 
   return (
     <>
@@ -125,7 +195,7 @@ export function Expenses() {
       <div className="page-scroll">
         <div className="xp">
           <section className="panel xp-hero">
-            <BalanceFlow
+            {expensesReady && <BalanceFlow
               expenses={expenses}
               action={
                 debt && (
@@ -135,7 +205,7 @@ export function Expenses() {
                   </button>
                 )
               }
-            />
+            />}
           </section>
 
           <QuickAdd me={me} />
@@ -147,14 +217,11 @@ export function Expenses() {
             </aside>
 
             <div className="xp-main">
-              {groups.length === 0 ? (
+              {groups.length === 0 ? expensesReady && (
                 <div className="empty xp-empty">
                   <ReceiptIcon className="empty-icon" size={40} weight="thin" />
                   <strong>Aucune dépense</strong>
                   Ajoute un montant : le solde entre vous se calcule tout seul.
-                  <button type="button" className="btn btn--primary mobile-only" onClick={() => setDraft({ mode: "new" })}>
-                    <PlusIcon size={15} /> Nouvelle dépense
-                  </button>
                 </div>
               ) : (
                 groups.map(([key, rows]) => (
@@ -186,15 +253,7 @@ export function Expenses() {
         </div>
       </div>
 
-      <ExpenseSheet
-        draft={draft}
-        onClose={() => setDraft(null)}
-        onSaved={(e) => {
-          known.current?.add(e.id)
-          setFresh(new Set([e.id]))
-          window.setTimeout(() => setFresh(new Set()), 2400)
-        }}
-      />
+      {sheet}
     </>
   )
 }
@@ -278,7 +337,7 @@ function QuickAdd({ me }: { me: string }) {
   }
 
   return (
-    <form className="panel xp-quick desktop-only" onSubmit={submit}>
+    <form className="panel xp-quick" onSubmit={submit}>
       <label className="xp-quick-amount" data-invalid={invalid}>
         <input
           ref={amountRef}

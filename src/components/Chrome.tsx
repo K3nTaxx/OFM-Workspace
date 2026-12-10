@@ -92,8 +92,8 @@ export function ProfileButton({ className = "" }: { className?: string }) {
 }
 
 /**
- * Barre d'onglets du téléphone (façon iOS) : Accueil, Appels (galerie ou calendrier), Notes, Dépenses, Bibliothèque,
- * et la recherche à part, en bouton rond à droite (comme iOS 26). Toucher l'onglet ouvert remonte la page en haut.
+ * Barre d'onglets du téléphone (façon iOS), six onglets de même taille : Accueil, Appels (galerie ou calendrier),
+ * Notes, Dépenses, Bibliothèque, Recherche. Toucher l'onglet déjà ouvert remonte la page tout en haut.
  */
 export function TabBar() {
   const navigate = useNavigate()
@@ -107,7 +107,7 @@ export function TabBar() {
     { key: "notes", label: "Notes", Icon: NotePencilIcon, active: pathname === "/notes", to: "/notes" },
     { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
-    { key: "search", label: "Rechercher", Icon: MagnifyingGlassIcon, active: paletteOpen, to: null },
+    { key: "search", label: "Recherche", Icon: MagnifyingGlassIcon, active: paletteOpen, to: null },
   ]
   return (
     <nav className="tabbar" aria-label="Navigation">
@@ -115,9 +115,8 @@ export function TabBar() {
         <button
           key={key}
           type="button"
-          className={`tabbar-item${to ? "" : " tabbar-item--search"}`}
+          className="tabbar-item"
           data-active={active}
-          aria-label={label}
           onClick={() => {
             if (!to) return setPaletteOpen(true)
             if (active && pathname === to.split("?")[0]) {

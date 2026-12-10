@@ -138,6 +138,7 @@ export function ContextMenu() {
 /** Alerte de confirmation façon macOS (icône de l'app, titre, deux boutons). */
 export function ConfirmDialog() {
   const { confirmState } = useUI()
+  const mobile = useIsMobile()
   // Entrée valide le bouton qui a le focus (Confirmer au départ, Annuler si on y est allé avec Tab)
   useLayer(!!confirmState, () => confirmState?.resolve(false))
 
@@ -157,10 +158,19 @@ export function ConfirmDialog() {
             role="alertdialog"
             aria-modal
             aria-labelledby="alert-title"
-            initial={{ opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.1 } }}
-            transition={{ type: "spring", stiffness: 520, damping: 32 }}
+            {...(mobile
+              ? {
+                  initial: { y: "110%" },
+                  animate: { y: 0 },
+                  exit: { y: "110%", transition: { duration: 0.18, ease: "easeIn" } },
+                  transition: { type: "spring", stiffness: 460, damping: 36 },
+                }
+              : {
+                  initial: { opacity: 0, scale: 0.94 },
+                  animate: { opacity: 1, scale: 1 },
+                  exit: { opacity: 0, scale: 0.97, transition: { duration: 0.1 } },
+                  transition: { type: "spring", stiffness: 520, damping: 32 },
+                })}
           >
             <span className="alert-icon">
               <WarningCircleIcon size={34} weight="fill" />
@@ -197,6 +207,7 @@ export function Sheet({
   footer,
   width = 640,
   icon,
+  className = "",
 }: {
   open: boolean
   onClose: () => void
@@ -205,6 +216,7 @@ export function Sheet({
   footer?: ReactNode
   width?: number
   icon?: ReactNode
+  className?: string
 }) {
   useLayer(open, onClose)
   const mobile = useIsMobile()
@@ -222,7 +234,7 @@ export function Sheet({
           onPointerDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
-            className="sheet"
+            className={`sheet ${className}`}
             role="dialog"
             aria-modal
             style={{ width }}
