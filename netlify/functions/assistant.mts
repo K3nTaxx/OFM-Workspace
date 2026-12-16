@@ -148,8 +148,8 @@ export default async (req: Request, _context: Context) => {
               ? `Le compte ${provider.name} n'a pas d'accès gratuit à l'API : utilise plutôt une clé Gemini (GEMINI_API_KEY).`
               : status === 429
               ? "Le quota gratuit de l'IA est atteint pour l'instant : réessaie dans une minute (ou demain si ça dure)."
-              : abort.signal.aborted
-                ? "L'IA a mis trop de temps à répondre : réessaie dans un instant."
+              : abort.signal.aborted || status === 503 || /trop lent|vide/.test(e instanceof Error ? e.message : "")
+                ? "L'IA gratuite de Google est saturée en ce moment : réessaie dans une minute."
                 : `L'assistant n'a pas pu répondre. Réessaie.${detail(e)}`
         send({ t: "error", message })
       } finally {
