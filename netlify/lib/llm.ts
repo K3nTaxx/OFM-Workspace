@@ -31,7 +31,7 @@ export const PROVIDERS: Provider[] = [
     modelEnv: "GEMINI_MODEL",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     models: ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
-    retryOn: [400, 403, 404, 429],
+    retryOn: [400, 403, 404, 429, 500, 502, 503, 504],
     extra: { reasoning_effort: "low" },
   },
   {
