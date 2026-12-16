@@ -6,31 +6,11 @@ import { Avatar } from "../components/Controls"
 import { euros, MEMBERS, memberName, pressKey } from "../lib/expenses"
 import { fmt } from "../lib/format"
 import { isTyping } from "../ui/layers"
+import { useKeyboardInset } from "../ui/useKeyboardInset"
 import { useExpenseForm, type ExpenseFormProps } from "./useExpenseForm"
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "back"]
 const POP = { type: "spring", stiffness: 620, damping: 30 } as const
-
-/** Hauteur prise par le clavier du téléphone (0 s'il est fermé) : la feuille se pose juste au-dessus. */
-function useKeyboardInset(active: boolean) {
-  const [inset, setInset] = useState(0)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!active || !vv) {
-      setInset(0)
-      return
-    }
-    const update = () => setInset(Math.max(0, Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop)))
-    update()
-    vv.addEventListener("resize", update)
-    vv.addEventListener("scroll", update)
-    return () => {
-      vv.removeEventListener("resize", update)
-      vv.removeEventListener("scroll", update)
-    }
-  }, [active])
-  return inset
-}
 
 /** « 12500,5 » → « 12 500,5 » */
 const grouped = (amount: string) => {

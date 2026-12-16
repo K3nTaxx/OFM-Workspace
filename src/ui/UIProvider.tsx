@@ -48,7 +48,9 @@ interface UIValue {
   openNewDoc: (preset?: NewDocPreset) => void
   closeNewDoc: () => void
   previewDocId: string | null
-  setPreviewDocId: (id: string | null) => void
+  /** Page où ouvrir le PDF (lien d'une source de l'assistant), sinon le début. */
+  previewPage: number | null
+  setPreviewDocId: (id: string | null, page?: number | null) => void
   confirmState: ConfirmState | null
   confirm: (opts: Omit<ConfirmState, "resolve">) => Promise<boolean>
 }
@@ -71,7 +73,9 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newCall, setNewCall] = useState<NewCallPreset | null>(null)
   const [newDoc, setNewDoc] = useState<NewDocPreset | null>(null)
-  const [previewDocId, setPreviewDocId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ id: string | null; page: number | null }>({ id: null, page: null })
+  const previewDocId = preview.id
+  const setPreviewDocId = useCallback((id: string | null, page?: number | null) => setPreview({ id, page: page ?? null }), [])
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
 
   const confirm = useCallback<UIValue["confirm"]>(
@@ -139,11 +143,12 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openNewDoc: (preset = {}) => setNewDoc(preset),
       closeNewDoc: () => setNewDoc(null),
       previewDocId,
+      previewPage: preview.page,
       setPreviewDocId,
       confirmState,
       confirm,
     }),
-    [toasts, toast, menu, openMenu, paletteOpen, newCall, newDoc, previewDocId, confirmState, confirm],
+    [toasts, toast, menu, openMenu, paletteOpen, newCall, newDoc, preview, setPreviewDocId, confirmState, confirm],
   )
 
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>

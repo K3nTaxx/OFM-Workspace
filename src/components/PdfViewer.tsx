@@ -8,7 +8,7 @@ GlobalWorkerOptions.workerSrc = workerUrl
  * Lecteur PDF intégré (pages rendues en canvas) : même rendu dans tous les navigateurs, fond sombre.
  * Rapide sur téléphone : seules les pages proches de l'écran sont dessinées (et chargées), à 2× au plus.
  */
-export function PdfViewer({ url }: { url: string }) {
+export function PdfViewer({ url, page }: { url: string; page?: number | null }) {
   const host = useRef<HTMLDivElement>(null)
   const [pages, setPages] = useState(0)
   const [error, setError] = useState(false)
@@ -61,6 +61,13 @@ export function PdfViewer({ url }: { url: string }) {
         }
 
         await draw(1)
+        // Ouvert depuis une source de l'assistant : on va directement à la bonne page
+        const start = page && page > 1 && page <= doc.numPages ? slots[page - 1] : null
+        if (start) {
+          await draw(page!)
+          if (cancelled) return
+          start.scrollIntoView({ block: "start" })
+        }
         observer = new IntersectionObserver(
           (entries) => {
             for (const e of entries) if (e.isIntersecting) draw(Number((e.target as HTMLElement).dataset.page))
@@ -78,7 +85,7 @@ export function PdfViewer({ url }: { url: string }) {
       observer?.disconnect()
       task.destroy()
     }
-  }, [url])
+  }, [url, page])
 
   return (
     <div className="pdf-viewer">

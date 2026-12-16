@@ -34,6 +34,7 @@ import type { ActionItem, Call, DocumentKind } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { ago, duration, fileSize, isValidDay, longDay, plural, transcriptFileName, wordCount, youtubeEmbed } from "../lib/format"
 import { describeParsed, parseSummaryMarkdown, sectionKind, splitSections, summaryToMarkdown } from "../lib/summaryMarkdown"
+import { usePassageFocus } from "../ui/passage"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
 
@@ -59,6 +60,10 @@ export function CallDetail() {
   const asked = (params.get("onglet") as Tab) || "resume"
   const tab = asked === "infos" && !mobile ? "resume" : asked
   const setTab = (t: Tab) => setParams(t === "resume" ? {} : { onglet: t }, { replace: true })
+  // Ouvert depuis une source de l'assistant : le passage cité est mis en évidence
+  const passage = params.get("passage")
+  const contentRef = useRef<HTMLDivElement>(null)
+  usePassageFocus(contentRef, tab === "transcription" ? null : passage, !!call)
   const [editingVideo, setEditingVideo] = useState(false)
   const tabsRef = useRef<HTMLDivElement>(null)
   // Retour : la page précédente du logiciel, ou la liste des appels si on arrive par un lien
@@ -422,12 +427,12 @@ export function CallDetail() {
               </div>
 
               {/* Changement d'onglet immédiat, le nouveau contenu apparaît juste en fondu */}
-              <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
+              <motion.div ref={contentRef} key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
                 {tab === "resume" && <SummaryView call={call} onApply={applySummary} onActions={updateActions} />}
                 {tab === "actions" && <ActionsView actions={call.actions} onChange={updateActions} />}
                 {tab === "infos" && <div className="inspector inspector--inline">{inspector}</div>}
                 {tab === "transcription" && (
-                  <TranscriptView call={call} onSave={saveTranscript} onDownload={downloadTranscript} />
+                  <TranscriptView call={call} passage={passage} onSave={saveTranscript} onDownload={downloadTranscript} />
                 )}
               </motion.div>
             </motion.div>
@@ -688,10 +693,12 @@ function ActionsView({ actions, onChange }: { actions: ActionItem[]; onChange: (
 
 function TranscriptView({
   call,
+  passage,
   onSave,
   onDownload,
 }: {
   call: Call
+  passage: string | null
   onSave: (text: string) => Promise<void>
   onDownload: () => void
 }) {
@@ -700,6 +707,8 @@ function TranscriptView({
   const [text, setText] = useState<string | null>(null)
   const [q, setQ] = useState("")
   const [replacing, setReplacing] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  usePassageFocus(bodyRef, passage, text !== null)
 
   useEffect(() => {
     let alive = true
@@ -768,7 +777,7 @@ function TranscriptView({
       {text === null ? (
         <SummarySkeleton />
       ) : (
-        <div className="transcript-body selectable">
+        <div ref={bodyRef} className="transcript-body selectable">
           {rows.map((r, i) =>
             !r.body && !r.speaker ? (
               <div key={i} className="transcript-gap" />

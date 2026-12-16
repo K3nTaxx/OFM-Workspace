@@ -2,6 +2,7 @@ import {
   ArrowCounterClockwiseIcon,
   BooksIcon,
   CalendarBlankIcon,
+  ChatsCircleIcon,
   HouseIcon,
   MagnifyingGlassIcon,
   NotePencilIcon,
@@ -107,7 +108,8 @@ export function TabBar() {
     { key: "notes", label: "Notes", Icon: NotePencilIcon, active: pathname === "/notes", to: "/notes" },
     { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
-    { key: "search", label: "Recherche", Icon: MagnifyingGlassIcon, active: paletteOpen, to: null },
+    // L'assistant s'ouvre depuis la recherche : l'onglet reste allumé pendant qu'on lui parle
+    { key: "search", label: "Recherche", Icon: MagnifyingGlassIcon, active: paletteOpen || pathname === "/assistant", to: null },
   ]
   return (
     <nav className="tabbar" aria-label="Navigation">
@@ -160,6 +162,7 @@ export function Sidebar() {
       <div className="sidebar-scroll">
         <div className="nav-group">
           <NavItem icon={<HouseIcon size={17} />} label="Accueil" active={pathname === "/"} onClick={() => navigate("/")} />
+          <NavItem icon={<ChatsCircleIcon size={17} />} label="Assistant" active={pathname === "/assistant"} onClick={() => navigate("/assistant")} />
           <NavItem
             icon={<PlayCircleIcon size={17} />}
             label="Appels"

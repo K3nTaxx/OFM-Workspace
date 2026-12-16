@@ -7,20 +7,23 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p netlify",
     "setup": "node --env-file=.env.local scripts/setup.mjs",
     "appel": "node --env-file=.env.local scripts/appel.mjs",
     "documents": "node --env-file=.env.local scripts/documents.mjs",
     "note": "node --env-file=.env.local scripts/note.mjs",
-    "sql": "node --env-file=.env.local scripts/sql.mjs"
+    "sql": "node --env-file=.env.local scripts/sql.mjs",
+    "textes": "node --env-file=.env.local scripts/textes.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.118.0",
     "date-fns": "^4.4.0",
     "docx-preview": "^0.3.7",
     "framer-motion": "^14.7.1",
     "idb-keyval": "^6.3.0",
+    "jszip": "^3.10.2",
     "pdfjs-dist": "^6.4.299",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -29,6 +32,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@netlify/functions": "^7.0.0",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

@@ -209,7 +209,13 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
         must(await sb.storage.from(FILES_BUCKET).upload(path, file, { contentType: file.type || undefined }))
       }
       const row = fromDoc({ ...input, path, size: file?.size ?? input.size ?? null, createdBy: currentMember() })
-      return toDoc(must(await sb.from("documents").insert({ ...row, id }).select().single()))
+      const created = toDoc(must(await sb.from("documents").insert({ ...row, id }).select().single()))
+      // Texte du document pour l'assistant, lu en arrière-plan (sans faire attendre l'ajout)
+      const name = input.fileName ?? ""
+      if (file && /\.(pdf|docx|txt|md|csv)$/i.test(name)) {
+        import("../lib/extractText").then((m) => m.saveDocumentText(sb, id, file, name)).catch((e) => console.warn("Texte du document non lu :", e))
+      }
+      return created
     },
 
     async updateDocument(id, patch) {

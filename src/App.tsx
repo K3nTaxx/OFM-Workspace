@@ -9,6 +9,7 @@ import { useWorkspace, WorkspaceProvider } from "./data/workspace"
 import { DocumentPreview } from "./features/DocumentPreview"
 import { NewCallSheet } from "./features/NewCallSheet"
 import { NewDocumentSheet } from "./features/NewDocumentSheet"
+import { Assistant } from "./pages/Assistant"
 import { CallDetail } from "./pages/CallDetail"
 import { Expenses } from "./pages/Expenses"
 import { Calls } from "./pages/Calls"
@@ -79,6 +80,7 @@ function Pages() {
             <Route path="/bibliotheque" element={<Library />} />
             <Route path="/notes" element={<Notes />} />
             <Route path="/depenses" element={<Expenses />} />
+            <Route path="/assistant" element={<Assistant />} />
             <Route path="*" element={<Home />} />
           </Routes>
         </ViewError>

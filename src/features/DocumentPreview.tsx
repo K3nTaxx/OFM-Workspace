@@ -293,10 +293,11 @@ export function DocumentPreview() {
 
 /** Le bon lecteur selon le type : PDF, Word, image, vidéo, YouTube, lien, texte, audio, ou fiche à télécharger. */
 function Viewer({ doc, url, color, onOpen }: { doc: DocumentItem; url: string; color?: TagColor; onOpen: () => void }) {
+  const { previewPage } = useUI()
   if (doc.kind === "pdf") {
     return (
       <Suspense fallback={<Loading />}>
-        <PdfViewer url={url} />
+        <PdfViewer url={url} page={previewPage} />
       </Suspense>
     )
   }

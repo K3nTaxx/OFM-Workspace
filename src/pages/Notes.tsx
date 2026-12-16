@@ -21,6 +21,7 @@ import type { Note, NoteBlock, NoteInput } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { fmt, relativeDay } from "../lib/format"
 import { emptyBlock, noteToMarkdown, notePreview } from "../lib/noteMarkdown"
+import { usePassageFocus } from "../ui/passage"
 import { useRemembered } from "../ui/remember"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
@@ -271,7 +272,7 @@ function NoteEditor({ note, onSave, focusTitle }: { note: Note; onSave: (patch: 
         <div className="note-meta">Modifiée {when(note.updatedAt).toLowerCase() === "hier" ? "hier" : `le ${fmt(note.updatedAt, "d MMMM à HH:mm")}`}</div>
 
         {blocks.map((b, i) => (
-          <div key={b.id} className="note-line" data-type={b.type} data-done={!!b.done} data-struck={!!b.struck} data-active={b.id === active}>
+          <div key={b.id} className="note-line" data-text={b.text} data-type={b.type} data-done={!!b.done} data-struck={!!b.struck} data-active={b.id === active}>
             {b.type === "check" && <Checkbox label={b.text} checked={!!b.done} onChange={(v) => patch(b.id, { done: v })} />}
             {b.type === "bullet" && <span className="note-bullet" aria-hidden />}
             <AutoTextarea
@@ -313,7 +314,10 @@ export function Notes() {
   }, [notes, q])
 
   const id = params.get("note")
+  const passage = params.get("passage")
+  const mainRef = useRef<HTMLDivElement>(null)
   const current = notes.find((n) => n.id === id) ?? (mobile ? null : (sorted[0] ?? null))
+  usePassageFocus(mainRef, passage, !!current)
   const open = (noteId: string | null) => setParams(noteId ? { note: noteId } : {}, { replace: !mobile })
 
   const create = async () => {
@@ -447,7 +451,7 @@ export function Notes() {
       <div className="notes" data-editing={editing}>
         {(!mobile || !editing) && list}
         {current ? (
-          <div className="page-scroll notes-main">
+          <div ref={mainRef} className="page-scroll notes-main">
             <NoteEditor key={current.id} note={current} focusTitle={justCreated === current.id} onSave={(p) => patchNote(current.id, p)} />
           </div>
         ) : (

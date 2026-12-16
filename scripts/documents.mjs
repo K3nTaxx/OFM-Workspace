@@ -14,6 +14,7 @@ import { basename, dirname, extname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CATEGORY_COLORS } from "../src/data/catalog.ts"
 import { adminClient } from "./appels.mjs"
+import { saveText } from "./textes.mjs"
 
 const DROP = resolve(dirname(fileURLToPath(import.meta.url)), "../../À ranger")
 
@@ -172,6 +173,8 @@ async function importDocuments() {
       }
       documents.push(row)
       added++
+      // Texte du document (PDF, Word…) pour l'assistant : un échec ici n'empêche pas le rangement
+      await saveText(admin, id, name, readFileSync(file)).catch((e) => console.log(`  (texte non lu : ${e.message})`))
       console.log(`✓ ${row.title} → ${cat?.name ?? "Sans catégorie"}${entry.appel ? ` (lié à l'appel #${entry.appel})` : ""}`)
 
       // Rangement local : les fichiers du dossier « À ranger » passent dans « Rangés/<catégorie> »

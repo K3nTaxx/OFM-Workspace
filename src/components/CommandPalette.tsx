@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import {
   BooksIcon,
   CalendarBlankIcon,
+  ChatsCircleIcon,
   FilePdfIcon,
   HouseIcon,
   LinkSimpleIcon,
@@ -72,6 +73,7 @@ export function CommandPalette() {
       { id: "new-call", group: "Actions", label: "Nouvel appel", hint: "N", icon: <PlusIcon size={16} />, keywords: "ajouter creer appel", run: () => openNewCall() },
       { id: "new-doc", group: "Actions", label: "Ajouter un document", hint: "D", icon: <UploadSimpleIcon size={16} />, keywords: "pdf image video lien fichier importer bibliotheque", run: () => openNewDoc() },
       { id: "go-home", group: "Aller à", label: "Accueil", icon: <HouseIcon size={16} />, keywords: "accueil home", run: go("/") },
+      { id: "go-assistant", group: "Aller à", label: "Assistant", icon: <ChatsCircleIcon size={16} />, keywords: "assistant question demander ia", run: go("/assistant") },
       { id: "go-calls", group: "Aller à", label: "Appels", icon: <PlayCircleIcon size={16} />, keywords: "appels galerie", run: go("/appels") },
       { id: "go-cal", group: "Aller à", label: "Calendrier", icon: <CalendarBlankIcon size={16} />, keywords: "calendrier mois", run: go("/appels?vue=calendrier") },
       { id: "go-lib", group: "Aller à", label: "Bibliothèque", icon: <BooksIcon size={16} />, keywords: "bibliotheque pdf documents", run: go("/bibliotheque") },
@@ -132,10 +134,23 @@ export function CommandPalette() {
   }, [calls, documents, categories, notes, store, refresh, navigate, openNewCall, openNewDoc, setPreviewDocId])
 
   const filtered = useMemo(() => {
-    const nq = norm(q.trim())
+    const text = q.trim()
+    const nq = norm(text)
     if (!nq) return items.filter((i) => i.group !== "Documents").slice(0, 12)
-    return items.filter((i) => norm(`${i.label} ${i.keywords}`).includes(nq)).slice(0, 30)
-  }, [items, q])
+    const found = items.filter((i) => norm(`${i.label} ${i.keywords}`).includes(nq)).slice(0, 30)
+    if (text.length < 3) return found
+    // Poser la question à l'assistant : en premier si ça ressemble à une question, sinon après les résultats
+    const askItem: Item = {
+      id: "ask",
+      group: "Assistant",
+      label: `Demander à l'assistant : « ${text} »`,
+      icon: <ChatsCircleIcon size={16} />,
+      keywords: "",
+      run: () => navigate(`/assistant?q=${encodeURIComponent(text)}`),
+    }
+    const question = text.endsWith("?") || text.split(/\s+/).length >= 4 || !found.length
+    return question ? [askItem, ...found] : [...found, askItem]
+  }, [items, q, navigate])
 
   useEffect(() => setActive(0), [q])
 
