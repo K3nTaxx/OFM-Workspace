@@ -77,6 +77,9 @@ export function applyEvent(ex: Exchange, ev: StreamEvent): Exchange {
       return { ...ex, done: true, status: null }
     case "error":
       return { ...ex, done: true, status: null, error: ev.message }
+    default:
+      // Événement inconnu (informations de diagnostic du serveur) : ignoré
+      return ex
   }
 }
 

@@ -20,6 +20,8 @@ interface Provider {
   models: string[]
   /** Statuts pour lesquels on essaie le modèle suivant (quota par modèle chez Google). */
   retryOn: number[]
+  /** Réglages en plus (réflexion courte chez Google : sinon il réfléchit trop longtemps avant d'écrire). */
+  extra?: Record<string, unknown>
 }
 
 export const PROVIDERS: Provider[] = [
@@ -30,6 +32,7 @@ export const PROVIDERS: Provider[] = [
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     models: ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
     retryOn: [400, 403, 404, 429],
+    extra: { reasoning_effort: "low" },
   },
   {
     name: "Mistral",
@@ -65,62 +68,115 @@ interface StreamChunk {
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
+/** Temps maximal avant le premier mot d'un modèle : au-delà, on essaie le suivant (plus léger). */
+const FIRST_WORD_MS = 11_000
+
 /** Écrit la réponse morceau par morceau (onText) et renvoie le modèle utilisé et la raison de fin. */
 export async function streamChat(opts: {
   provider: Provider & { apiKey: string }
   messages: ChatMessage[]
   signal: AbortSignal
   onText: (text: string) => void
+  /** Ce qui s'est passé pour chaque modèle essayé (pour comprendre un échec). */
+  onTrace?: (line: string) => void
 }) {
   const { provider } = opts
+  const trace = (line: string) => {
+    console.log(`assistant : ${line}`)
+    opts.onTrace?.(line)
+  }
   let lastError: LlmError | null = null
-  for (const model of provider.models) {
-    const res = await fetch(provider.url, {
-      method: "POST",
-      headers: { authorization: `Bearer ${provider.apiKey}`, "content-type": "application/json", accept: "text/event-stream" },
-      body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: 4000 }),
-      signal: opts.signal,
-    })
-    if (!res.ok || !res.body) {
-      const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)
-      lastError = new LlmError(res.status, `${provider.name} ${res.status} (${model}) : ${detail}`)
-      console.warn(lastError.message)
-      // Une clé invalide ne marchera pour aucun modèle
-      if (provider.retryOn.includes(res.status) && !/api.?key/i.test(detail)) continue
-      throw lastError
-    }
-
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer = ""
-    let finish: string | null = null
-    let usage: StreamChunk["usage"]
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += value
-      let nl: number
-      while ((nl = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, nl).trim()
-        buffer = buffer.slice(nl + 1)
-        if (!line.startsWith("data:")) continue
-        const data = line.slice(5).trim()
-        if (data === "[DONE]") continue
-        let chunk: StreamChunk
-        try {
-          chunk = JSON.parse(data) as StreamChunk
-        } catch {
+  const attempts = provider.models.flatMap((model) => [{ model, extra: provider.extra }])
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, extra } = attempts[i]
+    const started = Date.now()
+    const attempt = new AbortController()
+    const stop = () => attempt.abort()
+    opts.signal.addEventListener("abort", stop)
+    let slow = false
+    const firstWord = setTimeout(() => {
+      slow = true
+      attempt.abort()
+    }, FIRST_WORD_MS)
+    let wrote = false
+    try {
+      const res = await fetch(provider.url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${provider.apiKey}`, "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: 4000, ...extra }),
+        signal: attempt.signal,
+      })
+      if (!res.ok || !res.body) {
+        const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)
+        lastError = new LlmError(res.status, `${provider.name} ${res.status} (${model}) : ${detail}`)
+        trace(`${model} : erreur ${res.status} en ${Date.now() - started} ms : ${detail.slice(0, 160)}`)
+        // Réglage de réflexion refusé par ce modèle : même modèle, sans le réglage
+        if (res.status === 400 && extra && /reasoning|thinking/i.test(detail)) {
+          attempts.splice(i + 1, 0, { model, extra: undefined })
           continue
         }
-        const choice = chunk.choices?.[0]
-        const content = choice?.delta?.content
-        if (typeof content === "string") opts.onText(content)
-        else if (Array.isArray(content)) for (const part of content) if (part.type === "text" && part.text) opts.onText(part.text)
-        if (choice?.finish_reason) finish = choice.finish_reason
-        if (chunk.usage) usage = chunk.usage
+        // Une clé invalide ne marchera pour aucun modèle
+        if (provider.retryOn.includes(res.status) && !/api.?key/i.test(detail)) continue
+        throw lastError
       }
+
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ""
+      let finish: string | null = null
+      let usage: StreamChunk["usage"]
+      const write = (text: string) => {
+        if (!text) return
+        if (!wrote) {
+          wrote = true
+          clearTimeout(firstWord)
+          trace(`${model} : premier mot après ${Date.now() - started} ms`)
+        }
+        opts.onText(text)
+      }
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += value
+        let nl: number
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim()
+          buffer = buffer.slice(nl + 1)
+          if (!line.startsWith("data:")) continue
+          const data = line.slice(5).trim()
+          if (data === "[DONE]") continue
+          let chunk: StreamChunk
+          try {
+            chunk = JSON.parse(data) as StreamChunk
+          } catch {
+            continue
+          }
+          const choice = chunk.choices?.[0]
+          const content = choice?.delta?.content
+          if (typeof content === "string") write(content)
+          else if (Array.isArray(content)) for (const part of content) if (part.type === "text" && part.text) write(part.text)
+          if (choice?.finish_reason) finish = choice.finish_reason
+          if (chunk.usage) usage = chunk.usage
+        }
+      }
+      trace(`${model} : fini (${finish}) en ${Date.now() - started} ms, entrée ${usage?.prompt_tokens ?? "?"}, sortie ${usage?.completion_tokens ?? "?"}`)
+      // Rien d'écrit (toute la place prise par la réflexion) : on essaie le modèle suivant
+      if (!wrote) {
+        lastError = new LlmError(0, `${provider.name} (${model}) : réponse vide (${finish})`)
+        continue
+      }
+      return { model, finish }
+    } catch (e) {
+      // Trop long avant le premier mot : on passe au modèle suivant (s'il reste du temps)
+      if (slow && !wrote && !opts.signal.aborted) {
+        trace(`${model} : aucun mot après ${FIRST_WORD_MS} ms, modèle suivant`)
+        lastError = new LlmError(0, `${provider.name} (${model}) : trop lent`)
+        continue
+      }
+      throw e
+    } finally {
+      clearTimeout(firstWord)
+      opts.signal.removeEventListener("abort", stop)
     }
-    console.log(`assistant : ${provider.name} ${model}, fin ${finish}, entrée ${usage?.prompt_tokens ?? "?"}, sortie ${usage?.completion_tokens ?? "?"}`)
-    return { model, finish }
   }
   throw lastError ?? new LlmError(0, `Aucun modèle ${provider.name} disponible.`)
 }

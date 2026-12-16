@@ -93,7 +93,8 @@ export default async (req: Request, _context: Context) => {
   const previous = turns.filter((t) => t.role === "user").slice(-2, -1)[0]?.text ?? ""
   const encoder = new TextEncoder()
   const abort = new AbortController()
-  const deadline = setTimeout(() => abort.abort(), 55_000)
+  // Netlify coupe la fonction vers 30 s : on s'arrête avant, avec un message
+  const deadline = setTimeout(() => abort.abort(), 26_000)
 
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -127,7 +128,14 @@ export default async (req: Request, _context: Context) => {
           cite: (source, title, text) => send({ t: "cite", source, title, text }),
         })
         send({ t: "block" })
-        await streamChat({ provider, messages, signal: abort.signal, onText: (text) => parser.push(text) })
+        await streamChat({
+          provider,
+          messages,
+          signal: abort.signal,
+          onText: (text) => parser.push(text),
+          // Visible seulement dans les échanges réseau, pour comprendre un échec
+          onTrace: (line) => send({ t: "trace", text: line }),
+        })
         parser.end()
         send({ t: "done" })
       } catch (e) {
@@ -141,7 +149,7 @@ export default async (req: Request, _context: Context) => {
               : status === 429
               ? "Le quota gratuit de l'IA est atteint pour l'instant : réessaie dans une minute (ou demain si ça dure)."
               : abort.signal.aborted
-                ? "La réponse a pris trop de temps : pose une question plus précise."
+                ? "L'IA a mis trop de temps à répondre : réessaie dans un instant."
                 : `L'assistant n'a pas pu répondre. Réessaie.${detail(e)}`
         send({ t: "error", message })
       } finally {
