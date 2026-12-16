@@ -139,7 +139,9 @@ export default async (req: Request, _context: Context) => {
         const message =
           status === 401 || status === 403
             ? "La clé Mistral de l'assistant est refusée : vérifie-la sur Netlify."
-            : status === 429
+            : status === 402
+              ? "Le forfait gratuit « Experiment » n'est pas encore activé sur le compte Mistral : active-le sur console.mistral.ai."
+              : status === 429
               ? "Trop de questions d'un coup : réessaie dans une minute."
               : abort.signal.aborted
                 ? "La réponse a pris trop de temps : pose une question plus précise."

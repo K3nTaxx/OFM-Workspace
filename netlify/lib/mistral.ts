@@ -40,8 +40,8 @@ export async function streamMistral(opts: {
     if (!res.ok || !res.body) {
       const detail = (await res.text().catch(() => "")).slice(0, 300)
       lastError = new MistralError(res.status, `Mistral ${res.status} (${model}) : ${detail}`)
-      // Clé refusée ou trop de demandes : inutile d'essayer un autre modèle
-      if (res.status === 401 || res.status === 429 || res.status >= 500) throw lastError
+      // Clé refusée, forfait pas activé ou trop de demandes : inutile d'essayer un autre modèle
+      if (res.status === 401 || res.status === 402 || res.status === 429 || res.status >= 500) throw lastError
       console.warn(lastError.message)
       continue
     }
