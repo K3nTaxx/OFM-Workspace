@@ -62,6 +62,12 @@ function readTurns(body: unknown): Turn[] | null {
   return turns.length && turns[turns.length - 1].role === "user" ? turns : null
 }
 
+/** Raison technique courte, affichée sous l'erreur pour savoir quoi corriger (jamais la clé). */
+const detail = (e: unknown) => {
+  const text = e instanceof Error ? e.message : String(e)
+  return text ? ` (${text.replace(/\s+/g, " ").slice(0, 220)})` : ""
+}
+
 const asPassage = (c: Chunk, i: number) => `[${i + 1}] ${c.title}\n${c.blocks.join("\n")}`
 
 export default async (req: Request, _context: Context) => {
@@ -137,7 +143,7 @@ export default async (req: Request, _context: Context) => {
               ? "Trop de questions d'un coup : réessaie dans une minute."
               : abort.signal.aborted
                 ? "La réponse a pris trop de temps : pose une question plus précise."
-                : "L'assistant n'a pas pu répondre. Réessaie."
+                : `L'assistant n'a pas pu répondre. Réessaie.${detail(e)}`
         send({ t: "error", message })
       } finally {
         clearTimeout(deadline)
