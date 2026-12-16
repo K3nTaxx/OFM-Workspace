@@ -16,7 +16,6 @@
     "textes": "node --env-file=.env.local scripts/textes.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.21.0",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.118.0",
     "date-fns": "^4.4.0",
