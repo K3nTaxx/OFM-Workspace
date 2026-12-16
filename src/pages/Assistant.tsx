@@ -336,7 +336,8 @@ export function Assistant() {
     conversationMenu(c, {
       rename: () => {
         setHistoryOpen(true)
-        setRenamingId(c.id)
+        // Après la fermeture du menu (qui rend le focus à son bouton), sinon le champ se refermerait aussitôt
+        window.setTimeout(() => setRenamingId(c.id), 80)
       },
       togglePin: () => void store.patch(c.id, { pinned: !c.pinned }),
       copy: () => {
