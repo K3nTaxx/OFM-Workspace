@@ -122,11 +122,13 @@ export default async (req: Request, _context: Context) => {
         ]
 
         send({ t: "status", text: "Rédaction de la réponse" })
-        const parser = createCiteParser(passages, {
+        const events = {
           block: () => send({ t: "block" }),
-          text: (text) => send({ t: "text", text }),
-          cite: (source, title, text) => send({ t: "cite", source, title, text }),
-        })
+          text: (text: string) => send({ t: "text", text }),
+          cite: (source: string, title: string, text: string) => send({ t: "cite", source, title, text }),
+        }
+        let parser = createCiteParser(passages, events)
+        send({ t: "round" })
         send({ t: "block" })
         await streamChat({
           provider,
@@ -135,6 +137,12 @@ export default async (req: Request, _context: Context) => {
           onText: (text) => parser.push(text),
           // Visible seulement dans les échanges réseau, pour comprendre un échec
           onTrace: (line) => send({ t: "trace", text: line }),
+          // Réponse coupée en route : la page efface ce début, un autre modèle reprend de zéro
+          onRestart: () => {
+            send({ t: "drop" })
+            parser = createCiteParser(passages, events)
+            send({ t: "block" })
+          },
         })
         parser.end()
         send({ t: "done" })

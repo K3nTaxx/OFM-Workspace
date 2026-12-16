@@ -66,6 +66,7 @@ export function pickProvider(env: (name: string) => string | undefined) {
 }
 
 interface StreamChunk {
+  error?: unknown
   choices?: { delta?: { content?: string | { type?: string; text?: string }[] | null }; finish_reason?: string | null }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
@@ -81,6 +82,8 @@ export async function streamChat(opts: {
   onText: (text: string) => void
   /** Ce qui s'est passé pour chaque modèle essayé (pour comprendre un échec). */
   onTrace?: (line: string) => void
+  /** Réponse coupée en route : le texte déjà écrit est à effacer, un autre modèle recommence. */
+  onRestart?: () => void
 }) {
   const { provider } = opts
   const trace = (line: string) => {
@@ -126,6 +129,7 @@ export async function streamChat(opts: {
       let buffer = ""
       let finish: string | null = null
       let usage: StreamChunk["usage"]
+      let lastRaw = ""
       const write = (text: string) => {
         if (!text) return
         if (!wrote) {
@@ -143,6 +147,7 @@ export async function streamChat(opts: {
         while ((nl = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, nl).trim()
           buffer = buffer.slice(nl + 1)
+          if (line) lastRaw = line.slice(0, 300)
           if (!line.startsWith("data:")) continue
           const data = line.slice(5).trim()
           if (data === "[DONE]") continue
@@ -158,12 +163,21 @@ export async function streamChat(opts: {
           else if (Array.isArray(content)) for (const part of content) if (part.type === "text" && part.text) write(part.text)
           if (choice?.finish_reason) finish = choice.finish_reason
           if (chunk.usage) usage = chunk.usage
+          if (chunk.error) finish = `erreur ${JSON.stringify(chunk.error).slice(0, 200)}`
         }
       }
+      if (buffer.trim()) lastRaw = buffer.trim().slice(0, 300)
       trace(`${model} : fini (${finish}) en ${Date.now() - started} ms, entrée ${usage?.prompt_tokens ?? "?"}, sortie ${usage?.completion_tokens ?? "?"}`)
       // Rien d'écrit (toute la place prise par la réflexion) : on essaie le modèle suivant
       if (!wrote) {
         lastError = new LlmError(0, `${provider.name} (${model}) : réponse vide (${finish})`)
+        continue
+      }
+      // Flux coupé sans fin normale : on efface et un autre modèle recommence
+      if (!finish || finish.startsWith("erreur")) {
+        trace(`${model} : réponse coupée (${finish ?? "sans fin"}), dernier envoi : ${lastRaw}`)
+        lastError = new LlmError(503, `${provider.name} (${model}) : réponse coupée`)
+        if (i < attempts.length - 1) opts.onRestart?.()
         continue
       }
       return { model, finish }
