@@ -3,7 +3,8 @@
  * notes), en citant ses sources. Appelé par la page Assistant (POST /api/assistant), avec la connexion Supabase de
  * la personne : rien n'est lisible sans être connecté, et chacun ne voit que ses propres notes.
  *
- * Modèle : Mistral, palier gratuit (clé MISTRAL_API_KEY dans les variables Netlify ; MISTRAL_MODEL pour en changer).
+ * Modèle : Google Gemini, palier gratuit (clé GEMINI_API_KEY dans les variables Netlify ; GEMINI_MODEL pour en
+ * changer), ou Mistral si seule MISTRAL_API_KEY est posée (voir netlify/lib/llm.ts).
  *
  * Réponse en flux, une ligne JSON par événement :
  *   { t: "status", text }                 où en est l'assistant (lecture, rédaction…)
@@ -14,15 +15,13 @@
 import type { Config, Context } from "@netlify/functions"
 import { createClient } from "@supabase/supabase-js"
 import { createCiteParser } from "../lib/citations.ts"
-import { MistralError, streamMistral, type ChatMessage } from "../lib/mistral.ts"
+import { LlmError, pickProvider, streamChat, type ChatMessage } from "../lib/llm.ts"
 import { loadCorpus, type Chunk } from "../lib/recherche.ts"
 
 // Valeurs publiques (les mêmes que dans netlify.toml, que les fonctions ne voient pas)
 const SUPABASE_URL = "https://hpoascjovaeamnjhnxcs.supabase.co"
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nSEUtrUMPo3UZ-w7oUqbfA_PQ3s26h3"
 
-// Le plus capable d'abord ; si la clé n'y a pas accès, le suivant
-const MODELS = ["mistral-large-latest", "mistral-small-latest"]
 const PASSAGES = 14
 
 const INSTRUCTIONS = `Tu es l'assistant d'OFM Workspace, le logiciel interne d'une jeune agence OFM (gestion de créatrices) lancée par deux frères, Quentin et Logan Pelletier, accompagnés par leurs mentors Jules et Enzo. Tu réponds à leurs questions à partir de leurs propres contenus : les résumés, actions et transcriptions des appels avec les mentors, les documents de la bibliothèque (guides PDF, contrats…) et les notes perso de la personne qui te parle.
@@ -86,11 +85,9 @@ export default async (req: Request, _context: Context) => {
   const turns = readTurns(await req.json().catch(() => null))
   if (!turns) return json({ error: "Question vide." }, 400)
 
-  // Clé Mistral de l'agence (gratuite), posée dans les variables d'environnement Netlify (jamais dans le code)
-  const apiKey = Netlify.env.get("MISTRAL_API_KEY")
-  if (!apiKey) return json({ error: "L'assistant n'est pas encore activé : il manque la clé Mistral sur Netlify.", code: "no-key" }, 503)
-  const chosen = Netlify.env.get("MISTRAL_MODEL")?.trim()
-  const models = chosen ? [chosen, ...MODELS.filter((m) => m !== chosen)] : MODELS
+  // Clé de l'IA (Google Gemini, gratuite), posée dans les variables d'environnement Netlify (jamais dans le code)
+  const provider = pickProvider((name) => Netlify.env.get(name))
+  if (!provider) return json({ error: "L'assistant n'est pas encore activé : il manque la clé Gemini (GEMINI_API_KEY) sur Netlify.", code: "no-key" }, 503)
 
   const question = turns[turns.length - 1].text
   const previous = turns.filter((t) => t.role === "user").slice(-2, -1)[0]?.text ?? ""
@@ -130,19 +127,19 @@ export default async (req: Request, _context: Context) => {
           cite: (source, title, text) => send({ t: "cite", source, title, text }),
         })
         send({ t: "block" })
-        await streamMistral({ apiKey, models, messages, signal: abort.signal, onText: (text) => parser.push(text) })
+        await streamChat({ provider, messages, signal: abort.signal, onText: (text) => parser.push(text) })
         parser.end()
         send({ t: "done" })
       } catch (e) {
         console.error("assistant :", e instanceof Error ? e.message : e)
-        const status = e instanceof MistralError ? e.status : 0
+        const status = e instanceof LlmError ? e.status : 0
         const message =
-          status === 401 || status === 403
-            ? "La clé Mistral de l'assistant est refusée : vérifie-la sur Netlify."
+          status === 401 || (e instanceof LlmError && /api.?key/i.test(e.message))
+            ? `La clé ${provider.name} de l'assistant est refusée : vérifie ${provider.keyEnv} sur Netlify.`
             : status === 402
-              ? "Le forfait gratuit « Experiment » n'est pas encore activé sur le compte Mistral : active-le sur console.mistral.ai."
+              ? `Le compte ${provider.name} n'a pas d'accès gratuit à l'API : utilise plutôt une clé Gemini (GEMINI_API_KEY).`
               : status === 429
-              ? "Trop de questions d'un coup : réessaie dans une minute."
+              ? "Le quota gratuit de l'IA est atteint pour l'instant : réessaie dans une minute (ou demain si ça dure)."
               : abort.signal.aborted
                 ? "La réponse a pris trop de temps : pose une question plus précise."
                 : `L'assistant n'a pas pu répondre. Réessaie.${detail(e)}`
