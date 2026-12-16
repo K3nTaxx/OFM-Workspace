@@ -30,9 +30,9 @@ export const PROVIDERS: Provider[] = [
     keyEnv: "GEMINI_API_KEY",
     modelEnv: "GEMINI_MODEL",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    // Ordre mesuré le 16/12/2026 sur le palier gratuit : gemini-4-hydrogen écrit en ~3-4 s, flash-lite en ~1 s ;
-    // gemini-3.8-flash est souvent saturé (503) ou ne dit rien avant 11 s
-    models: ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
+    // Ordre mesuré le 16/12/2026 sur le palier gratuit : flash-lite écrit en 1-3 s avec de bonnes réponses ;
+    // gemini-4-hydrogen est plus riche mais souvent saturé ou muet 7 s ; gemini-3.8-flash souvent saturé (503)
+    models: ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.8-flash"],
     retryOn: [400, 403, 404, 429, 500, 502, 503, 504],
     extra: { reasoning_effort: "low" },
   },
