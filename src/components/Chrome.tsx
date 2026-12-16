@@ -93,23 +93,20 @@ export function ProfileButton({ className = "" }: { className?: string }) {
 }
 
 /**
- * Barre d'onglets du téléphone (façon iOS), six onglets de même taille : Accueil, Appels (galerie ou calendrier),
- * Notes, Dépenses, Bibliothèque, Recherche. Toucher l'onglet déjà ouvert remonte la page tout en haut.
+ * Barre d'onglets du téléphone (façon iOS), cinq onglets de même taille : Accueil, Bibliothèque, l'assistant au
+ * milieu (pastille bleue), Dépenses, Recherche. Appels et Notes s'ouvrent depuis l'accueil. Toucher l'onglet déjà
+ * ouvert remonte la page tout en haut.
  */
 export function TabBar() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const [params] = useSearchParams()
   const { paletteOpen, setPaletteOpen } = useUI()
-  const view = params.get("vue")
   const tabs = [
-    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/", to: "/" },
-    { key: "calls", label: "Appels", Icon: PlayCircleIcon, active: pathname.startsWith("/appels"), to: view === "calendrier" ? "/appels?vue=calendrier" : "/appels" },
-    { key: "notes", label: "Notes", Icon: NotePencilIcon, active: pathname === "/notes", to: "/notes" },
-    { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
+    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/" || pathname.startsWith("/appels") || pathname === "/notes", to: "/" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
-    // L'assistant s'ouvre depuis la recherche : l'onglet reste allumé pendant qu'on lui parle
-    { key: "search", label: "Recherche", Icon: MagnifyingGlassIcon, active: paletteOpen || pathname === "/assistant", to: null },
+    { key: "ai", label: "Assistant", Icon: ChatsCircleIcon, active: pathname === "/assistant", to: "/assistant" },
+    { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
+    { key: "search", label: "Recherche", Icon: MagnifyingGlassIcon, active: paletteOpen, to: null },
   ]
   return (
     <nav className="tabbar" aria-label="Navigation">
@@ -117,17 +114,21 @@ export function TabBar() {
         <button
           key={key}
           type="button"
-          className="tabbar-item"
+          className={`tabbar-item${key === "ai" ? " tabbar-item--ai" : ""}`}
           data-active={active}
           onClick={() => {
             if (!to) return setPaletteOpen(true)
-            if (active && pathname === to.split("?")[0]) {
-              document.querySelector(".page-scroll")?.scrollTo({ top: 0, behavior: "smooth" })
-              if (pathname.startsWith("/appels/")) navigate("/appels")
-            } else navigate(to)
+            if (active && pathname === to) document.querySelector(".page-scroll")?.scrollTo({ top: 0, behavior: "smooth" })
+            else navigate(to)
           }}
         >
-          <Icon size={25} weight={active ? "fill" : "regular"} />
+          {key === "ai" ? (
+            <span className="tabbar-ai">
+              <Icon size={21} weight="fill" />
+            </span>
+          ) : (
+            <Icon size={25} weight={active ? "fill" : "regular"} />
+          )}
           <span>{label}</span>
         </button>
       ))}
@@ -162,7 +163,6 @@ export function Sidebar() {
       <div className="sidebar-scroll">
         <div className="nav-group">
           <NavItem icon={<HouseIcon size={17} />} label="Accueil" active={pathname === "/"} onClick={() => navigate("/")} />
-          <NavItem icon={<ChatsCircleIcon size={17} />} label="Assistant" active={pathname === "/assistant"} onClick={() => navigate("/assistant")} />
           <NavItem
             icon={<PlayCircleIcon size={17} />}
             label="Appels"

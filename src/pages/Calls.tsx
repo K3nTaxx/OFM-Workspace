@@ -1,4 +1,4 @@
-import { CalendarBlankIcon, FunnelSimpleIcon, MagnifyingGlassIcon, PlayCircleIcon, PlusIcon, SquaresFourIcon } from "@phosphor-icons/react"
+import { CalendarBlankIcon, CaretLeftIcon, FunnelSimpleIcon, MagnifyingGlassIcon, PlayCircleIcon, PlusIcon, SquaresFourIcon } from "@phosphor-icons/react"
 import { useMemo } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { CallCard } from "../components/CallCard"
@@ -11,6 +11,7 @@ import { useWorkspace } from "../data/workspace"
 import { fmt, parseDay } from "../lib/format"
 import { useUI } from "../ui/UIProvider"
 import { useRemembered } from "../ui/remember"
+import { useIsMobile } from "../ui/useIsMobile"
 
 const norm = (s: string) =>
   s
@@ -20,6 +21,7 @@ const norm = (s: string) =>
 
 export function Calls() {
   const navigate = useNavigate()
+  const mobile = useIsMobile()
   const [params, setParams] = useSearchParams()
   const { calls } = useWorkspace()
   const { openNewCall, openMenu } = useUI()
@@ -55,6 +57,12 @@ export function Calls() {
   return (
     <>
       <Toolbar>
+        {mobile && (
+          // Sur téléphone, les appels s'ouvrent depuis l'accueil (plus d'onglet Appels)
+          <button type="button" className="btn btn--ghost btn--icon toolbar-back" onClick={() => navigate("/")} aria-label="Accueil">
+            <CaretLeftIcon size={20} />
+          </button>
+        )}
         <div className="toolbar-title">
           {view === "calendrier" ? "Calendrier" : "Appels"} <small className="tnum">{filtered.length}</small>
         </div>

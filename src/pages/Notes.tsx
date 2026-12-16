@@ -14,7 +14,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TextareaHTMLAttributes } from "react"
-import { useSearchParams } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { Toolbar } from "../components/Chrome"
 import { Checkbox } from "../components/Controls"
 import type { Note, NoteBlock, NoteInput } from "../data/types"
@@ -302,6 +302,7 @@ export function Notes() {
   const { notes, store, refresh, patchNote } = useWorkspace()
   const { openMenu, toast, confirm } = useUI()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const mobile = useIsMobile()
   const [q, setQ] = useRemembered("notes.recherche", "")
   const [justCreated, setJustCreated] = useState<string | null>(null)
@@ -419,6 +420,12 @@ export function Notes() {
       <Toolbar>
         {editing && (
           <button type="button" className="btn btn--ghost btn--icon toolbar-back" onClick={() => open(null)} aria-label="Toutes les notes">
+            <CaretLeftIcon size={20} />
+          </button>
+        )}
+        {mobile && !editing && (
+          // Sur téléphone, les notes s'ouvrent depuis l'accueil (plus d'onglet Notes)
+          <button type="button" className="btn btn--ghost btn--icon toolbar-back" onClick={() => navigate("/")} aria-label="Accueil">
             <CaretLeftIcon size={20} />
           </button>
         )}

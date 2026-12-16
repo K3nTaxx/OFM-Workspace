@@ -71,6 +71,16 @@ function readCache(userId: string | undefined): Conversation[] {
   }
 }
 
+/** Conversations gardées sur l'appareil, les plus récentes d'abord (pour la bulle de la barre du haut). */
+export function recentConversations(userId: string | undefined): Conversation[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(cacheKey(userId)) ?? "[]") as Conversation[]
+    return Array.isArray(list) ? sortRecent(list) : []
+  } catch {
+    return []
+  }
+}
+
 function writeCache(userId: string | undefined, list: Conversation[]) {
   const recent = sortRecent(list).map((c) => ({ ...c, exchanges: clean(c.exchanges) }))
   // Si l'appareil manque de place, on en garde moins (tout reste dans la base)

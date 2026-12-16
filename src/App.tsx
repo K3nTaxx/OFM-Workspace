@@ -6,6 +6,7 @@ import { Sidebar, StatusBar, TabBar } from "./components/Chrome"
 import { CommandPalette } from "./components/CommandPalette"
 import { ConfirmDialog, ContextMenu, Toasts } from "./components/Overlays"
 import { useWorkspace, WorkspaceProvider } from "./data/workspace"
+import { AssistantBubble } from "./features/AssistantBubble"
 import { DocumentPreview } from "./features/DocumentPreview"
 import { NewCallSheet } from "./features/NewCallSheet"
 import { NewDocumentSheet } from "./features/NewDocumentSheet"
@@ -128,6 +129,7 @@ function Workspace({ entrance }: { entrance: "login" | "startup" }) {
           <Sidebar />
           <main className="main">
             <Pages />
+            <AssistantBubble />
             <StatusBar />
           </main>
           <TabBar />

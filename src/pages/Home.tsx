@@ -17,7 +17,7 @@ import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
 import { Avatar, Checkbox, Kbd, Segmented, TypeTag } from "../components/Controls"
-import type { Call } from "../data/types"
+import type { Call, Note } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { duration, fmt, plural, relativeDay } from "../lib/format"
 import { summaryExcerpt } from "../lib/summaryMarkdown"
@@ -26,9 +26,18 @@ import { useIsMobile } from "../ui/useIsMobile"
 
 const todayKey = () => fmt(new Date(), "yyyy-MM-dd")
 
+/** Notes sur l'accueil du téléphone (plus d'onglet Notes) : titre, puis la date et le début du texte, façon Notes. */
+const noteLines = (n: Note) => n.blocks.map((b) => b.text.trim()).filter(Boolean)
+const noteName = (n: Note) => n.title.trim() || noteLines(n)[0] || "Nouvelle note"
+const notePreview = (n: Note) => (n.title.trim() ? noteLines(n)[0] : noteLines(n)[1]) ?? ""
+const noteWhen = (iso: string) => {
+  const label = relativeDay(iso.slice(0, 10))
+  return label === "Aujourd'hui" ? fmt(iso, "HH:mm") : label
+}
+
 export function Home() {
   const navigate = useNavigate()
-  const { calls, categories, documents, expenses, expensesReady, patchCall } = useWorkspace()
+  const { calls, categories, documents, expenses, expensesReady, notes, patchCall } = useWorkspace()
   const mobile = useIsMobile()
   const { openNewCall, openNewDoc, setPreviewDocId } = useUI()
   const [callView, setCallView] = useState<"galerie" | "calendrier">("galerie")
@@ -43,6 +52,8 @@ export function Home() {
     () => calls.flatMap((c) => c.actions.filter((a) => !a.done).map((a) => ({ call: c, action: a }))),
     [calls],
   )
+
+  const recentNotes = useMemo(() => [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3), [notes])
 
   const toggleAction = (call: Call, actionId: string) =>
     patchCall(call.id, (c) => ({ actions: c.actions.map((a) => (a.id === actionId ? { ...a, done: !a.done } : a)) }))
@@ -176,6 +187,36 @@ export function Home() {
                   </div>
                 )}
               </section>
+
+              {mobile && (
+                <section className="home-section home-section--notes">
+                  <div className="home-section-head">
+                    <h3>Notes</h3>
+                    <span className="toolbar-spacer" />
+                    <button type="button" className="link-btn" onClick={() => navigate("/notes")}>
+                      Tout afficher
+                    </button>
+                  </div>
+                  <div className="home-notes">
+                    {recentNotes.length > 0 ? (
+                      recentNotes.map((n) => (
+                        <button key={n.id} type="button" className="home-note" onClick={() => navigate(`/notes?note=${n.id}`)}>
+                          <span className="home-note-title">{noteName(n)}</span>
+                          <span className="home-note-meta">
+                            <span className="tnum">{noteWhen(n.updatedAt)}</span>
+                            {notePreview(n)}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <button type="button" className="home-note" onClick={() => navigate("/notes")}>
+                        <span className="home-note-title">Aucune note pour l'instant</span>
+                        <span className="home-note-meta">Touche pour écrire la première</span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
 
               <section className="home-section home-section--library">
                 <div className="home-section-head">

@@ -347,17 +347,18 @@ export function Assistant() {
       remove: () => void remove(c),
     })
 
-  // Question posée depuis la recherche (?q=…) : nouvelle conversation, envoyée une seule fois (même si la page est montée deux fois)
+  // Question posée depuis la recherche ou la bulle du haut (?q=…), même quand l'assistant est déjà ouvert : nouvelle
+  // conversation, envoyée une seule fois (même si la page est montée deux fois)
+  const asked = params.get("q")
   useEffect(() => {
-    const q = params.get("q")
-    if (!q) return
+    if (!asked) return
     const t = window.setTimeout(() => {
       setParams({}, { replace: true })
-      send(q)
+      send(asked)
     }, 0)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [asked])
 
   // Champ qui grandit avec le texte (jusqu'à quelques lignes)
   useLayoutEffect(() => {
