@@ -8,9 +8,12 @@
  *
  * Réponse en flux, une ligne JSON par événement :
  *   { t: "status", text }                 où en est l'assistant (lecture, rédaction…)
+ *   { t: "found", items }                 les sources qu'il lit (affichées pendant l'attente)
  *   { t: "block" } / { t: "text", text }   nouveau morceau de réponse / suite du texte
  *   { t: "cite", source, title, text }     source du morceau en cours (chemin dans le logiciel + passage exact)
- *   { t: "done" } / { t: "error", message }
+ *   { t: "done" } / { t: "error", message, code }   code « busy » : Google saturé, la page réessaie toute seule
+ *
+ * Avec { mode: "title", question, answer } : renvoie { title }, un titre court pour l'historique des conversations.
  */
 import type { Config, Context } from "@netlify/functions"
 import { createClient } from "@supabase/supabase-js"
@@ -69,6 +72,45 @@ const detail = (e: unknown) => {
 
 const asPassage = (c: Chunk, i: number) => `[${i + 1}] ${c.title}\n${c.blocks.join("\n")}`
 
+/** Titre de conversation : quelques mots qui disent de quoi elle parle (pour l'historique). */
+async function title(provider: NonNullable<ReturnType<typeof pickProvider>>, input: { question?: unknown; answer?: unknown }) {
+  const question = typeof input.question === "string" ? input.question.trim().slice(0, 800) : ""
+  const answer = typeof input.answer === "string" ? input.answer.trim().slice(0, 600) : ""
+  if (!question) return json({ error: "Question vide." }, 400)
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 9_000)
+  let text = ""
+  try {
+    await streamChat({
+      provider,
+      signal: abort.signal,
+      deadline: Date.now() + 8_500,
+      maxTokens: 400,
+      onText: (t) => (text += t),
+      messages: [
+        {
+          role: "system",
+          content:
+            "Tu donnes un titre à une conversation, pour une liste d'historique. 2 à 6 mots en français, comme un titre de note : le sujet, pas une phrase. Majuscule au premier mot seulement, sans guillemets, sans point final, sans emoji. Réponds uniquement le titre.",
+        },
+        { role: "user", content: `Question : ${question}${answer ? `\n\nDébut de la réponse : ${answer}` : ""}` },
+      ],
+    })
+  } catch {
+    return json({ error: "Pas de titre pour l'instant." }, 503)
+  } finally {
+    clearTimeout(timer)
+  }
+  const clean = text
+    .split("\n")[0]
+    .replace(/^(titre\s*:\s*)/i, "")
+    .replace(/[«»"*_#`]/g, "")
+    .replace(/[\s.!?…:;,]+$/u, "")
+    .trim()
+    .slice(0, 60)
+  return clean ? json({ title: clean.charAt(0).toUpperCase() + clean.slice(1) }, 200) : json({ error: "Pas de titre." }, 503)
+}
+
 export default async (req: Request, _context: Context) => {
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405)
 
@@ -82,12 +124,17 @@ export default async (req: Request, _context: Context) => {
   const { data: auth, error: authError } = await sb.auth.getUser(token)
   if (authError || !auth.user) return json({ error: "Ta connexion a expiré : recharge la page." }, 401)
 
-  const turns = readTurns(await req.json().catch(() => null))
-  if (!turns) return json({ error: "Question vide." }, 400)
+  const started = Date.now()
+  const input = await req.json().catch(() => null)
 
   // Clé de l'IA (Google Gemini, gratuite), posée dans les variables d'environnement Netlify (jamais dans le code)
   const provider = pickProvider((name) => Netlify.env.get(name))
   if (!provider) return json({ error: "L'assistant n'est pas encore activé : il manque la clé Gemini (GEMINI_API_KEY) sur Netlify.", code: "no-key" }, 503)
+
+  if ((input as { mode?: string })?.mode === "title") return title(provider, input as { question?: unknown; answer?: unknown })
+
+  const turns = readTurns(input)
+  if (!turns) return json({ error: "Question vide." }, 400)
 
   const question = turns[turns.length - 1].text
   const previous = turns.filter((t) => t.role === "user").slice(-2, -1)[0]?.text ?? ""
@@ -121,6 +168,14 @@ export default async (req: Request, _context: Context) => {
           },
         ]
 
+        // Les sources lues, une fois chacune (affichées pendant que l'IA écrit)
+        const seen = new Set<string>()
+        const found = passages
+          .filter((c) => !seen.has(c.title.split(" — ")[0]) && seen.add(c.title.split(" — ")[0]))
+          .slice(0, 6)
+          .map((c) => ({ source: c.source, title: c.title }))
+        if (found.length) send({ t: "found", items: found })
+
         send({ t: "status", text: "Rédaction de la réponse" })
         const events = {
           block: () => send({ t: "block" }),
@@ -134,6 +189,8 @@ export default async (req: Request, _context: Context) => {
           provider,
           messages,
           signal: abort.signal,
+          // Netlify coupe la fonction vers 30 s : plus de nouvel essai après 24 s
+          deadline: started + 24_000,
           onText: (text) => parser.push(text),
           // Visible seulement dans les échanges réseau, pour comprendre un échec
           onTrace: (line) => send({ t: "trace", text: line }),
@@ -149,6 +206,8 @@ export default async (req: Request, _context: Context) => {
       } catch (e) {
         console.error("assistant :", e instanceof Error ? e.message : e)
         const status = e instanceof LlmError ? e.status : 0
+        // Google saturé ou trop lent : la page réessaie d'elle-même (le quota épuisé, lui, ne revient pas tout de suite)
+        const busy = status >= 500 || abort.signal.aborted || /trop lent|vide|coupée/.test(e instanceof Error ? e.message : "")
         const message =
           status === 401 || (e instanceof LlmError && /api.?key/i.test(e.message))
             ? `La clé ${provider.name} de l'assistant est refusée : vérifie ${provider.keyEnv} sur Netlify.`
@@ -156,10 +215,10 @@ export default async (req: Request, _context: Context) => {
               ? `Le compte ${provider.name} n'a pas d'accès gratuit à l'API : utilise plutôt une clé Gemini (GEMINI_API_KEY).`
               : status === 429
               ? "Le quota gratuit de l'IA est atteint pour l'instant : réessaie dans une minute (ou demain si ça dure)."
-              : abort.signal.aborted || status === 503 || /trop lent|vide/.test(e instanceof Error ? e.message : "")
+              : busy
                 ? "L'IA gratuite de Google est saturée en ce moment : réessaie dans une minute."
                 : `L'assistant n'a pas pu répondre. Réessaie.${detail(e)}`
-        send({ t: "error", message })
+        send({ t: "error", message, ...(busy ? { code: "busy" } : {}) })
       } finally {
         clearTimeout(deadline)
         controller.close()

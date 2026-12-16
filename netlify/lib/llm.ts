@@ -71,8 +71,19 @@ interface StreamChunk {
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
-/** Temps maximal avant le premier mot d'un modèle : au-delà, on essaie le suivant (plus léger). */
+/** Temps maximal avant le premier mot d'un modèle : au-delà, on essaie le suivant. */
 const FIRST_WORD_MS = 7_500
+/** Pause avant de redemander à un modèle qui vient de répondre « trop de demande ». */
+const BREATHE_MS = 700
+
+/**
+ * Ordre d'essai : le premier modèle (le plus rapide) revient entre chacun des autres, car Google le dit souvent
+ * « saturé » une seconde puis le rend disponible juste après. Ex. : lite, lite, hydrogen, lite, 3.6, lite, 3.8.
+ */
+const schedule = (models: string[]) => {
+  const [first, ...others] = models
+  return first ? [first, first, ...others.flatMap((m) => [m, first])] : []
+}
 
 /** Écrit la réponse morceau par morceau (onText) et renvoie le modèle utilisé et la raison de fin. */
 export async function streamChat(opts: {
@@ -80,49 +91,75 @@ export async function streamChat(opts: {
   messages: ChatMessage[]
   signal: AbortSignal
   onText: (text: string) => void
+  /** Heure (Date.now()) à ne pas dépasser : plus aucun essai s'il ne reste pas assez de temps. */
+  deadline?: number
+  maxTokens?: number
   /** Ce qui s'est passé pour chaque modèle essayé (pour comprendre un échec). */
   onTrace?: (line: string) => void
   /** Réponse coupée en route : le texte déjà écrit est à effacer, un autre modèle recommence. */
   onRestart?: () => void
 }) {
   const { provider } = opts
+  const deadline = opts.deadline ?? Date.now() + 60_000
   const trace = (line: string) => {
     console.log(`assistant : ${line}`)
     opts.onTrace?.(line)
   }
   let lastError: LlmError | null = null
-  const attempts = provider.models.flatMap((model) => [{ model, extra: provider.extra }])
+  // Modèles à ne plus essayer pour cette question (inconnu, quota du jour épuisé…), et réglage refusé
+  const dead = new Set<string>()
+  const noExtra = new Set<string>()
+  const attempts = schedule(provider.models)
+  let previous: { model: string; busy: boolean } | null = null
+
   for (let i = 0; i < attempts.length; i++) {
-    const { model, extra } = attempts[i]
+    const model = attempts[i]
+    if (dead.has(model)) continue
+    if (opts.signal.aborted) break
+    // Même modèle juste après un « saturé » : on lui laisse un instant
+    if (previous?.busy && previous.model === model) await new Promise((r) => setTimeout(r, BREATHE_MS))
+    const left = deadline - Date.now()
+    if (left < 3_000) {
+      trace(`plus assez de temps pour un nouvel essai (${left} ms)`)
+      break
+    }
+    const extra = noExtra.has(model) ? undefined : provider.extra
     const started = Date.now()
     const attempt = new AbortController()
     const stop = () => attempt.abort()
     opts.signal.addEventListener("abort", stop)
     let slow = false
+    const waitFirst = Math.min(FIRST_WORD_MS, left - 1_000)
     const firstWord = setTimeout(() => {
       slow = true
       attempt.abort()
-    }, FIRST_WORD_MS)
+    }, waitFirst)
     let wrote = false
+    previous = { model, busy: false }
     try {
       const res = await fetch(provider.url, {
         method: "POST",
         headers: { authorization: `Bearer ${provider.apiKey}`, "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: 4000, ...extra }),
+        body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: opts.maxTokens ?? 4000, ...extra }),
         signal: attempt.signal,
       })
       if (!res.ok || !res.body) {
         const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)
         lastError = new LlmError(res.status, `${provider.name} ${res.status} (${model}) : ${detail}`)
         trace(`${model} : erreur ${res.status} en ${Date.now() - started} ms : ${detail.slice(0, 160)}`)
+        // Une clé invalide ne marchera pour aucun modèle
+        if (/api.?key/i.test(detail) || res.status === 401 || res.status === 402) throw lastError
         // Réglage de réflexion refusé par ce modèle : même modèle, sans le réglage
         if (res.status === 400 && extra && /reasoning|thinking/i.test(detail)) {
-          attempts.splice(i + 1, 0, { model, extra: undefined })
+          noExtra.add(model)
+          attempts.splice(i + 1, 0, model)
           continue
         }
-        // Une clé invalide ne marchera pour aucun modèle
-        if (provider.retryOn.includes(res.status) && !/api.?key/i.test(detail)) continue
-        throw lastError
+        if (!provider.retryOn.includes(res.status)) throw lastError
+        // Saturé ou en panne passagère : on pourra le réessayer ; sinon (inconnu, quota épuisé) plus pour cette question
+        if (res.status >= 500) previous.busy = true
+        else dead.add(model)
+        continue
       }
 
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -170,22 +207,23 @@ export async function streamChat(opts: {
       trace(`${model} : fini (${finish}) en ${Date.now() - started} ms, entrée ${usage?.prompt_tokens ?? "?"}, sortie ${usage?.completion_tokens ?? "?"}`)
       // Rien d'écrit (toute la place prise par la réflexion) : on essaie le modèle suivant
       if (!wrote) {
-        lastError = new LlmError(0, `${provider.name} (${model}) : réponse vide (${finish})`)
+        lastError = new LlmError(503, `${provider.name} (${model}) : réponse vide (${finish})`)
         continue
       }
       // Flux coupé sans fin normale : on efface et un autre modèle recommence
       if (!finish || finish.startsWith("erreur")) {
         trace(`${model} : réponse coupée (${finish ?? "sans fin"}), dernier envoi : ${lastRaw}`)
         lastError = new LlmError(503, `${provider.name} (${model}) : réponse coupée`)
-        if (i < attempts.length - 1) opts.onRestart?.()
+        previous.busy = true
+        opts.onRestart?.()
         continue
       }
       return { model, finish }
     } catch (e) {
-      // Trop long avant le premier mot : on passe au modèle suivant (s'il reste du temps)
+      // Trop long avant le premier mot : on passe au suivant (s'il reste du temps)
       if (slow && !wrote && !opts.signal.aborted) {
-        trace(`${model} : aucun mot après ${FIRST_WORD_MS} ms, modèle suivant`)
-        lastError = new LlmError(0, `${provider.name} (${model}) : trop lent`)
+        trace(`${model} : aucun mot après ${waitFirst} ms, modèle suivant`)
+        lastError = new LlmError(503, `${provider.name} (${model}) : trop lent`)
         continue
       }
       throw e
@@ -194,5 +232,5 @@ export async function streamChat(opts: {
       opts.signal.removeEventListener("abort", stop)
     }
   }
-  throw lastError ?? new LlmError(0, `Aucun modèle ${provider.name} disponible.`)
+  throw lastError ?? new LlmError(503, `Aucun modèle ${provider.name} disponible pour l'instant.`)
 }

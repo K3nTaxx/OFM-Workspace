@@ -26,17 +26,29 @@ export interface Exchange {
   at: string
   /** Index du premier morceau du tour en cours (son texte est effacé s'il relance une recherche). */
   roundStart?: number
+  /** Sources que l'assistant est en train de lire (affichées pendant l'attente). */
+  found?: Found[]
+  /** Essai en cours quand Google est saturé (la page redemande toute seule, jusqu'à 3 fois). */
+  attempt?: number
 }
 
-type StreamEvent =
+/** Source trouvée pour la question, avant la réponse. */
+export interface Found {
+  source: string
+  title: string
+}
+
+export type StreamEvent =
   | { t: "status"; text: string }
   | { t: "round" }
   | { t: "drop" }
   | { t: "block" }
   | { t: "text"; text: string }
   | ({ t: "cite" } & Citation)
+  | { t: "found"; items: Found[] }
   | { t: "done" }
-  | { t: "error"; message: string }
+  | { t: "error"; message: string; code?: string }
+  | { t: "trace"; text: string }
 
 export class AssistantError extends Error {
   code: string | null
@@ -58,6 +70,8 @@ export function applyEvent(ex: Exchange, ev: StreamEvent): Exchange {
   switch (ev.t) {
     case "status":
       return { ...ex, status: ev.text }
+    case "found":
+      return { ...ex, found: ev.items }
     case "round":
       return { ...ex, roundStart: blocks.length }
     case "drop":
@@ -76,7 +90,7 @@ export function applyEvent(ex: Exchange, ev: StreamEvent): Exchange {
     case "done":
       return { ...ex, done: true, status: null }
     case "error":
-      return { ...ex, done: true, status: null, error: ev.message }
+      return { ...ex, done: true, status: null, error: ev.message, errorCode: ev.code ?? null }
     default:
       // Événement inconnu (informations de diagnostic du serveur) : ignoré
       return ex
@@ -136,5 +150,22 @@ export async function ask(history: Exchange[], question: string, onEvent: (ev: S
       buffer = buffer.slice(nl + 1)
       if (line) onEvent(JSON.parse(line) as StreamEvent)
     }
+  }
+}
+
+/** Titre court de la conversation, proposé par l'IA après la première réponse (null si elle n'a pas pu). */
+export async function suggestTitle(question: string, answer: string): Promise<string | null> {
+  try {
+    const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : null
+    const res = await fetch("/api/assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ mode: "title", question, answer: answer.slice(0, 600) }),
+    })
+    if (!res.ok) return null
+    const { title } = (await res.json()) as { title?: string }
+    return title?.trim() || null
+  } catch {
+    return null
   }
 }

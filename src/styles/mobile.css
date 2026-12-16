@@ -2614,4 +2614,105 @@
   .asst-send:active:not(:disabled) {
     transform: scale(0.9);
   }
+
+  /* ---------- Assistant : tiroir d'historique depuis la gauche ---------- */
+  .asst-hist-toggle {
+    margin-left: -10px;
+  }
+
+  .hist-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 170;
+  }
+
+  .hist-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .hist--drawer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--safe-top) 0 var(--safe-bottom);
+    border-right: 0;
+    box-shadow: 1px 0 0 var(--line), 20px 0 60px rgba(0, 0, 0, 0.45);
+    touch-action: pan-y;
+  }
+
+  .hist-head {
+    padding: 14px 16px 8px;
+  }
+
+  .hist-heading {
+    display: block;
+    margin: 0 0 10px;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .hist-search .input {
+    height: 36px;
+    padding-left: 32px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .hist-search svg {
+    left: 10px;
+  }
+
+  .hist-new {
+    width: 40px;
+    height: 40px;
+    color: var(--accent-text);
+  }
+
+  .hist-scroll {
+    padding: 0 10px 16px;
+  }
+
+  .hist-group-title {
+    margin: 14px 8px 6px;
+    font-size: 13px;
+  }
+
+  .hist-item {
+    height: 44px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+
+  .hist-row {
+    border-radius: 10px;
+  }
+
+  .hist-row:active {
+    background: var(--active);
+  }
+
+  .hist-rename {
+    height: 44px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .think-head {
+    font-size: 14px;
+  }
+
+  .think-src span {
+    max-width: 180px;
+  }
+
+  .asst-recent {
+    max-width: none;
+  }
 }
