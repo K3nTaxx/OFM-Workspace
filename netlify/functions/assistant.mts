@@ -91,7 +91,7 @@ async function title(provider: NonNullable<ReturnType<typeof pickProvider>>, inp
         {
           role: "system",
           content:
-            "Tu donnes un titre à une conversation, pour une liste d'historique. 2 à 6 mots en français, comme un titre de note : le sujet, pas une phrase. Majuscule au premier mot seulement, sans guillemets, sans point final, sans emoji. Réponds uniquement le titre.",
+            "Tu donnes un titre à une conversation, pour une liste d'historique. Contexte : logiciel interne d'une agence OFM (gestion de créatrices) ; « closer » une fille veut dire la convaincre de rejoindre l'agence, la prospection se fait sur Tinder et Instagram, Jules et Enzo sont les mentors. 2 à 6 mots en français, comme un titre de note : le sujet précis, pas une phrase. Majuscule au premier mot seulement, sans guillemets, sans point final, sans emoji. Réponds uniquement le titre.",
         },
         { role: "user", content: `Question : ${question}${answer ? `\n\nDébut de la réponse : ${answer}` : ""}` },
       ],
