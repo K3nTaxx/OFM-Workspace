@@ -2,6 +2,7 @@
 // Deux onglets ouverts (Quentin et Logan) se synchronisent entre eux.
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval"
 import { makeDemoPdf } from "../lib/demoPdf"
+import { facePath } from "../lib/photo"
 import { normalizeSummary } from "../lib/summaryMarkdown"
 import { SEED_CATEGORIES, buildSeedCalls, buildSeedDocuments, buildSeedExpenses, buildSeedLeads, buildSeedNotes, DEMO_TRANSCRIPT } from "./seed"
 import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, Lead, Note, TranscriptFile } from "./types"
@@ -184,15 +185,32 @@ export function createDemoStore(currentMember: () => string | null): DataStore {
 
     async updateLead(id, patch) {
       let updated: Lead | undefined
-      state = { ...state, leads: (state.leads ?? []).map((l) => (l.id === id ? (updated = { ...l, ...patch, updatedAt: now() }) : l)) }
+      // Mettre une photo n'est pas relancer : la date de dernière nouvelle ne bouge pas (comme dans la vraie base)
+      state = { ...state, leads: (state.leads ?? []).map((l) => (l.id === id ? (updated = { ...l, ...patch, updatedAt: "photo" in patch ? l.updatedAt : now() }) : l)) }
       save()
       if (!updated) throw new Error("Profil introuvable")
       return updated
     },
 
     async deleteLead(id) {
+      const photo = state.leads?.find((l) => l.id === id)?.photo
+      if (photo) await store.deletePhoto(photo)
       state = { ...state, leads: (state.leads ?? []).filter((l) => l.id !== id) }
       save()
+    },
+
+    async savePhoto(path, photo) {
+      await Promise.all([idbSet(`file:${path}`, photo.full), idbSet(`file:${facePath(path)}`, photo.face)])
+    },
+
+    async readPhoto(path) {
+      const blob = await idbGet<Blob>(`file:${path}`)
+      if (!blob) throw new Error("Photo introuvable")
+      return blob
+    },
+
+    async deletePhoto(path) {
+      await Promise.all([idbDel(`file:${path}`), idbDel(`file:${facePath(path)}`)])
     },
 
     async listCalls() {

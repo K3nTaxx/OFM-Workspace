@@ -20,6 +20,7 @@ import { Library } from "./pages/Library"
 import { Notes } from "./pages/Notes"
 import { brandReady } from "./ui/assets"
 import { playEntrance } from "./ui/entrance"
+import { PhotoProvider } from "./ui/PhotoProvider"
 import { UIProvider } from "./ui/UIProvider"
 
 /** Si une vue plante (donnée inattendue), un message à la place d'un écran vide ; le reste du logiciel continue. */
@@ -121,26 +122,28 @@ function Workspace({ entrance }: { entrance: "login" | "startup" }) {
   return (
     <WorkspaceProvider>
       <UIProvider>
-        <div
-          className="app"
-          onContextMenu={(e) => {
-            // Comme une application : pas de menu du navigateur, sauf dans les champs et le texte sélectionnable
-            if (!(e.target as HTMLElement).closest("input, textarea, .selectable")) e.preventDefault()
-          }}
-        >
-          <Sidebar />
-          <main className="main">
-            <Pages />
-            <AssistantBubble />
-            <StatusBar />
-          </main>
-          <TabBar />
-        </div>
-        <Entrance kind={entrance} />
-        <CommandPalette />
-        <NewCallSheet />
-        <NewDocumentSheet />
-        <DocumentPreview />
+        <PhotoProvider>
+          <div
+            className="app"
+            onContextMenu={(e) => {
+              // Comme une application : pas de menu du navigateur, sauf dans les champs et le texte sélectionnable
+              if (!(e.target as HTMLElement).closest("input, textarea, .selectable")) e.preventDefault()
+            }}
+          >
+            <Sidebar />
+            <main className="main">
+              <Pages />
+              <AssistantBubble />
+              <StatusBar />
+            </main>
+            <TabBar />
+          </div>
+          <Entrance kind={entrance} />
+          <CommandPalette />
+          <NewCallSheet />
+          <NewDocumentSheet />
+          <DocumentPreview />
+        </PhotoProvider>
         <ContextMenu />
         <ConfirmDialog />
         <Toasts />

@@ -1,5 +1,6 @@
 // Mode connecté : Supabase (base Postgres + fichiers + temps réel entre les deux comptes).
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { facePath } from "../lib/photo"
 import { FILES_BUCKET } from "../lib/supabase"
 import { normalizeSummary } from "../lib/summaryMarkdown"
 import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, ExpenseInput, Lead, LeadInput, Note } from "./types"
@@ -141,6 +142,7 @@ const toLead = (r: Row): Lead => ({
   job: (r.job as string) ?? null,
   insta: (r.insta as string) ?? null,
   experience: (r.experience as Lead["experience"]) ?? null,
+  photo: (r.photo as string) ?? null,
   starred: !!r.starred,
   notes: (r.notes as string) ?? "",
   owner: (r.owner as string) ?? null,
@@ -161,6 +163,7 @@ const fromLead = (l: LeadInput): Row => {
     ["job", "job"],
     ["insta", "insta"],
     ["experience", "experience"],
+    ["photo", "photo"],
     ["starred", "starred"],
     ["notes", "notes"],
     ["owner", "owner"],
@@ -324,7 +327,25 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
     },
 
     async deleteLead(id) {
+      // Ses photos partent avec la fiche (tout le dossier : rien ne doit rester)
+      const box = sb.storage.from(FILES_BUCKET)
+      const files = must(await box.list(`leads/${id}`)).map((f) => `leads/${id}/${f.name}`)
+      if (files.length) must(await box.remove(files))
       must(await sb.from("leads").delete().eq("id", id))
+    },
+
+    async savePhoto(path, photo) {
+      const box = sb.storage.from(FILES_BUCKET)
+      const sent = await Promise.all([box.upload(path, photo.full, { contentType: "image/jpeg" }), box.upload(facePath(path), photo.face, { contentType: "image/jpeg" })])
+      sent.forEach(must)
+    },
+
+    async readPhoto(path) {
+      return must(await sb.storage.from(FILES_BUCKET).download(path))
+    },
+
+    async deletePhoto(path) {
+      must(await sb.storage.from(FILES_BUCKET).remove([path, facePath(path)]))
     },
 
     subscribe(onChange) {

@@ -1,8 +1,9 @@
-import { ArrowRightIcon, ArrowSquareOutIcon, CheckIcon, CopyIcon, DotsThreeIcon, StarIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, ArrowSquareOutIcon, CameraIcon, CheckIcon, CopyIcon, DotsThreeIcon, StarIcon, XIcon } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Segmented } from "../components/Controls"
+import { Face } from "../components/Face"
 import { DraftInput, InlineText } from "../components/Inputs"
 import { Sheet } from "../components/Overlays"
 import type { Lead, LeadExperience } from "../data/types"
@@ -10,10 +11,12 @@ import { useWorkspace } from "../data/workspace"
 import { MEMBERS, memberName } from "../lib/expenses"
 import { fmt } from "../lib/format"
 import { cleanInsta, EXPERIENCES, instaUrl, MIN_AGE, stageIndex, stageInfo, STAGES, waiting } from "../lib/leads"
+import { hasFiles, imageIn } from "../lib/photo"
 import { useLayer } from "../ui/layers"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
+import { PhotoView } from "./PhotoView"
 import { useLeadActions } from "./useLeadActions"
 
 const SPRING = { type: "spring", stiffness: 420, damping: 40 } as const
@@ -70,12 +73,27 @@ const ageText = (v?: number | null) => (v ? String(v) : "")
 function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const { patchLead } = useWorkspace()
   const { openMenu, toast } = useUI()
-  const { move, touch, star, copy, menuFor, remove } = useLeadActions()
+  const { move, touch, star, copy, menuFor, remove, changePhoto } = useLeadActions()
   const mobile = useIsMobile()
   const [typing, setTyping] = useState(false)
   const keyboard = useKeyboardInset(mobile && typing)
   const stage = stageInfo(lead.stage)
   const wait = waiting(lead)
+  const [dropping, setDropping] = useState(false)
+
+  // Image copiée (capture d'écran, clic droit « Copier l'image ») : Ctrl V n'importe où dans la fiche
+  const paste = useRef((_: Blob) => {})
+  paste.current = (image) => changePhoto(lead, image)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const image = e.defaultPrevented ? null : imageIn(e.clipboardData)
+      if (!image) return
+      e.preventDefault()
+      paste.current(image)
+    }
+    window.addEventListener("paste", onPaste)
+    return () => window.removeEventListener("paste", onPaste)
+  }, [])
 
   // Une valeur refusée n'est pas enregistrée : le champ reprend l'ancienne
   const parseAge = (s: string) => {
@@ -99,11 +117,19 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       style={{ paddingBottom: keyboard || undefined }}
       onFocus={(e) => setTyping(e.target.matches("input, textarea"))}
       onBlur={() => setTyping(false)}
+      data-dropping={dropping}
+      onDragOver={(e) => hasFiles(e.dataTransfer) && setDropping(true)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(e) => {
+        setDropping(false)
+        const image = imageIn(e.dataTransfer)
+        if (!image) return
+        e.preventDefault()
+        changePhoto(lead, image)
+      }}
     >
       <header className="lead-head">
-        <span className="lead-face" data-color={stage.color}>
-          {lead.name.charAt(0).toUpperCase()}
-        </span>
+        <FaceButton lead={lead} onAdd={() => changePhoto(lead)} />
         <div className="lead-id">
           <InlineText className="lead-name" value={lead.name} onSave={(name) => name && patchLead(lead.id, { name: name.slice(0, 80) })} />
           <span className="lead-by">
@@ -200,6 +226,29 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         </button>
       </footer>
     </div>
+  )
+}
+
+/** Le rond de la fiche : sans photo, il en demande une ; avec, il l'ouvre en grand. */
+function FaceButton({ lead, onAdd }: { lead: Lead; onAdd: () => void }) {
+  const [from, setFrom] = useState<DOMRect | null>(null)
+  // Photo retirée pendant qu'elle est ouverte (par l'autre compte) : la suivante ne doit pas s'ouvrir toute seule
+  useEffect(() => {
+    if (!lead.photo) setFrom(null)
+  }, [lead.photo])
+  const label = lead.photo ? "Voir la photo" : "Ajouter une photo"
+  return (
+    <>
+      <button type="button" className="face-btn" aria-label={label} title={label} onClick={(e) => (lead.photo ? setFrom(e.currentTarget.getBoundingClientRect()) : onAdd())}>
+        <Face lead={lead} />
+        {!lead.photo && (
+          <span className="face-add">
+            <CameraIcon size={12} weight="fill" />
+          </span>
+        )}
+      </button>
+      <PhotoView lead={lead} from={from} onClose={() => setFrom(null)} />
+    </>
   )
 }
 

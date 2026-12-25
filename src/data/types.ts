@@ -1,3 +1,5 @@
+import type { Photo } from "../lib/photo"
+
 export type TagColor = "gray" | "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "brown"
 
 export type CallType = "mentorat" | "decouverte" | "questions" | "interne"
@@ -137,6 +139,8 @@ export interface Lead {
   /** Pseudo Instagram, sans le « @ ». */
   insta?: string | null
   experience?: LeadExperience | null
+  /** Chemin de sa photo dans l'espace de fichiers privé (le visage cadré est à côté, voir lib/photo). */
+  photo?: string | null
   /** Fort potentiel : en haut de son étape. */
   starred: boolean
   notes: string
@@ -189,7 +193,11 @@ export interface DataStore {
   listLeads(): Promise<Lead[]>
   createLead(input: LeadInput): Promise<Lead>
   updateLead(id: string, patch: LeadInput): Promise<Lead>
+  /** Supprime la fiche et ses photos. */
   deleteLead(id: string): Promise<void>
+  savePhoto(path: string, photo: Photo): Promise<void>
+  readPhoto(path: string): Promise<Blob>
+  deletePhoto(path: string): Promise<void>
 
   /** Prévient quand quelqu'un (soi-même ou l'autre compte) modifie les données. */
   subscribe(onChange: () => void): () => void

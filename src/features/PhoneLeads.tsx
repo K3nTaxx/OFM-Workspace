@@ -1,6 +1,7 @@
 import { ArrowRightIcon, CaretRightIcon, PlusIcon, StarIcon, UsersIcon } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useState } from "react"
+import { Face } from "../components/Face"
 import { LeadFlow } from "../components/LeadFlow"
 import type { Lead, LeadStage } from "../data/types"
 import { atStage, experienceInfo, LOST, STAGES, waiting, type StageInfo } from "../lib/leads"
@@ -99,9 +100,7 @@ function Person({ lead, stage, fresh, onOpen, onMenu, onNext }: { lead: Lead; st
       transition={SPRING}
     >
       <button type="button" className="person-main" onClick={onOpen} onContextMenu={onMenu}>
-        <span className="lead-face" data-color={stage.color}>
-          {lead.name.charAt(0).toUpperCase()}
-        </span>
+        <Face lead={lead} />
         <span className="person-id">
           <strong>
             <span>{lead.name}</span>

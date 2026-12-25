@@ -17,6 +17,7 @@ import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
 import { Avatar, Checkbox, Kbd, Segmented, TypeTag } from "../components/Controls"
+import { Face } from "../components/Face"
 import { LeadFlow } from "../components/LeadFlow"
 import type { Call, Note } from "../data/types"
 import { useWorkspace } from "../data/workspace"
@@ -296,9 +297,16 @@ export function Home() {
                 </div>
                 {leadsReady && <LeadFlow leads={leads} onSelect={() => navigate("/profils")} />}
                 {toSend.length > 0 && (
-                  <p className="leads-todo">
-                    À envoyer à {CLOSER} : <b>{toSend.map((l) => l.name).join(", ")}</b>
-                  </p>
+                  <div className="leads-todo">
+                    <span className="leads-faces">
+                      {toSend.slice(0, 3).map((l) => (
+                        <Face key={l.id} lead={l} />
+                      ))}
+                    </span>
+                    <p>
+                      À envoyer à {CLOSER} : <b>{toSend.map((l) => l.name).join(", ")}</b>
+                    </p>
+                  </div>
                 )}
               </section>
 

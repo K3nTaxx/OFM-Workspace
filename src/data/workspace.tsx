@@ -3,6 +3,8 @@ import { useAuth } from "../auth/AuthProvider"
 import { supabase } from "../lib/supabase"
 import { createDemoStore } from "./demoStore"
 import { createSupabaseStore } from "./supabaseStore"
+import { photoPath, type Photo } from "../lib/photo"
+import { forgetPhotos, rememberPhoto } from "../lib/photoCache"
 import type { Call, Category, DataStore, DocumentItem, Expense, Lead, LeadInput, Note, NoteInput } from "./types"
 
 interface WorkspaceValue {
@@ -25,6 +27,8 @@ interface WorkspaceValue {
   leadsReady: boolean
   /** Modifie un profil à partir de sa dernière version (affiché aussitôt, puis enregistré). */
   patchLead: (id: string, change: LeadInput | ((lead: Lead) => LeadInput)) => Promise<void>
+  /** Met, change ou retire (`null`) la photo d'un profil ; visible tout de suite, l'ancienne est effacée. */
+  setLeadPhoto: (id: string, photo: Photo | null) => Promise<void>
   loaded: boolean
   refresh: () => Promise<void>
 }
@@ -52,6 +56,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false)
   const latestCalls = useRef<Call[]>([])
   const latestLeads = useRef<Lead[]>([])
+  // Photos en cours d'envoi : un rafraîchissement ne doit pas remettre l'ancienne entre-temps
+  const sending = useRef(new Map<string, string>())
   const lastRefresh = useRef(0)
 
   const refresh = useCallback(async () => {
@@ -73,8 +79,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setExpensesReady(true)
       }
       if (l) {
-        latestLeads.current = l
-        setLeads(l)
+        latestLeads.current = l.map((x) => (sending.current.has(x.id) ? { ...x, photo: sending.current.get(x.id) } : x))
+        setLeads(latestLeads.current)
         setLeadsReady(true)
       }
       setNotes(n.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
@@ -123,6 +129,36 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [store, refresh],
   )
 
+  const setLeadPhoto = useCallback<WorkspaceValue["setLeadPhoto"]>(
+    async (id, photo) => {
+      const before = latestLeads.current.find((l) => l.id === id)?.photo
+      const show = (path?: string | null) => {
+        latestLeads.current = latestLeads.current.map((l) => (l.id === id ? { ...l, photo: path } : l))
+        setLeads(latestLeads.current)
+      }
+      const path = photo && photoPath(id)
+      if (path) {
+        rememberPhoto(path, photo)
+        sending.current.set(id, path)
+      }
+      show(path)
+      try {
+        if (path) await store.savePhoto(path, photo)
+        await store.updateLead(id, { photo: path })
+        // L'ancienne ne sert plus à rien ; si l'effacement échoue, la nouvelle est quand même en place
+        if (before) await store.deletePhoto(before).catch((e) => console.warn("Ancienne photo non effacée :", e))
+      } catch (e) {
+        if (!path || sending.current.get(id) === path) show(before)
+        if (path) store.deletePhoto(path).catch(() => {})
+        throw e
+      } finally {
+        if (sending.current.get(id) === path) sending.current.delete(id)
+        await refresh()
+      }
+    },
+    [store, refresh],
+  )
+
   useEffect(() => {
     refresh()
     let timer: number | undefined
@@ -133,6 +169,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       window.clearTimeout(timer)
       unsubscribe()
+      forgetPhotos()
     }
   }, [store, refresh])
 
@@ -145,8 +182,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, loaded, refresh }),
-    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, loaded, refresh],
+    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, setLeadPhoto, loaded, refresh }),
+    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, setLeadPhoto, loaded, refresh],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }

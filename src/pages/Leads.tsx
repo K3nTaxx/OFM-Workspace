@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Toolbar } from "../components/Chrome"
 import { Avatar, Tag } from "../components/Controls"
+import { Face } from "../components/Face"
 import { Sheet } from "../components/Overlays"
 import type { Lead, LeadStage } from "../data/types"
 import { useWorkspace } from "../data/workspace"
@@ -13,6 +14,7 @@ import { PhoneLeads } from "../features/PhoneLeads"
 import { useLeadActions } from "../features/useLeadActions"
 import { memberName } from "../lib/expenses"
 import { atStage, experienceInfo, inProgress, stageInfo, STAGES, waiting, type StageInfo } from "../lib/leads"
+import { hasFiles, imageIn } from "../lib/photo"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
 
@@ -128,6 +130,7 @@ export function Leads() {
             onOpen={(l) => openLead(l.id)}
             onMenu={onMenu}
             onMove={actions.move}
+            onPhoto={actions.changePhoto}
           />
         )}
       </motion.div>
@@ -145,10 +148,11 @@ interface BoardProps {
   onOpen: (l: Lead) => void
   onMenu: (e: React.MouseEvent, l: Lead) => void
   onMove: (l: Lead, s: LeadStage) => void
+  onPhoto: (l: Lead, image: Blob) => void
 }
 
 /** Le tableau (PC) : une colonne par étape, les cartes se glissent de l'une à l'autre. */
-function Board({ leads, fresh, adding, setAdding, onAdded, onOpen, onMenu, onMove }: BoardProps) {
+function Board({ leads, fresh, adding, setAdding, onAdded, onOpen, onMenu, onMove, onPhoto }: BoardProps) {
   const board = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState<LeadStage | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -195,7 +199,7 @@ function Board({ leads, fresh, adding, setAdding, onAdded, onOpen, onMenu, onMov
                 )}
               </AnimatePresence>
               {atStage(leads, s.id).map((l) => (
-                <Card key={l.id} lead={l} fresh={fresh === l.id} lifted={dragging === l.id} drag={drag(l)} onOpen={() => onOpen(l)} onMenu={(e) => onMenu(e, l)} onNext={s.next && (() => onMove(l, s.next!.to))} />
+                <Card key={l.id} lead={l} fresh={fresh === l.id} lifted={dragging === l.id} drag={drag(l)} onOpen={() => onOpen(l)} onMenu={(e) => onMenu(e, l)} onNext={s.next && (() => onMove(l, s.next!.to))} onPhoto={(image) => onPhoto(l, image)} />
               ))}
               {!atStage(leads, s.id).length && adding !== s.id && <p className="board-hint">{s.hint}</p>}
             </Column>
@@ -256,15 +260,18 @@ interface CardProps {
   onOpen: () => void
   onMenu: (e: React.MouseEvent) => void
   onNext?: () => void
+  onPhoto: (image: Blob) => void
 }
 
-function Card({ lead, fresh, lifted, drag, onOpen, onMenu, onNext }: CardProps) {
+function Card({ lead, fresh, lifted, drag, onOpen, onMenu, onNext, onPhoto }: CardProps) {
   const stage = stageInfo(lead.stage)
   const xp = experienceInfo(lead.experience)
   const wait = waiting(lead)
   const about = [lead.city, lead.job].filter(Boolean).join(" · ")
   // Un glisser se termine par un clic : il ne doit pas ouvrir la fiche
   const moved = useRef(false)
+  // Une image déposée sur la carte devient sa photo
+  const [dropping, setDropping] = useState(false)
 
   return (
     <motion.article
@@ -275,6 +282,14 @@ function Card({ lead, fresh, lifted, drag, onOpen, onMenu, onNext }: CardProps) 
       aria-label={`${lead.name}, ${stage.label}`}
       data-fresh={fresh}
       data-lifted={lifted}
+      data-dropping={dropping}
+      onDragOver={(e) => hasFiles(e.dataTransfer) && setDropping(true)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(e) => {
+        setDropping(false)
+        const image = imageIn(e.dataTransfer)
+        if (image) onPhoto(image)
+      }}
       transition={CARD_SPRING}
       drag
       dragSnapToOrigin
@@ -295,9 +310,7 @@ function Card({ lead, fresh, lifted, drag, onOpen, onMenu, onNext }: CardProps) 
       onContextMenu={onMenu}
     >
       <div className="card-top">
-        <span className="lead-face" data-color={stage.color}>
-          {lead.name.charAt(0).toUpperCase()}
-        </span>
+        <Face lead={lead} />
         <div className="card-id">
           <strong>
             <span>{lead.name}</span>

@@ -1,4 +1,4 @@
-import { CheckIcon } from "@phosphor-icons/react"
+import { CameraIcon, CheckIcon } from "@phosphor-icons/react"
 import { motion } from "framer-motion"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useAuth } from "../auth/AuthProvider"
@@ -6,6 +6,8 @@ import type { Lead, LeadStage } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { MEMBERS } from "../lib/expenses"
 import { experienceInfo, MIN_AGE, parseLead } from "../lib/leads"
+import { hasFiles, imageIn, type Photo } from "../lib/photo"
+import { usePhotoPicker } from "../ui/PhotoProvider"
 import { useUI } from "../ui/UIProvider"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
 import { useIsMobile } from "../ui/useIsMobile"
@@ -15,12 +17,15 @@ import { useIsMobile } from "../ui/useIsMobile"
  * s'allume dès que l'information est comprise ; seul le prénom est obligatoire.
  */
 export function LeadComposer({ stage, onAdded, onClose }: { stage: LeadStage; onAdded: (l: Lead) => void; onClose: () => void }) {
-  const { store, refresh } = useWorkspace()
+  const { store, setLeadPhoto, refresh } = useWorkspace()
+  const { choose, crop } = usePhotoPicker()
   const { toast } = useUI()
   const { session } = useAuth()
   const mobile = useIsMobile()
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
+  const [photo, setPhoto] = useState<(Photo & { url: string }) | null>(null)
+  const [dropping, setDropping] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const keyboard = useKeyboardInset(mobile)
   const me = session?.memberId ?? MEMBERS[0].id
@@ -28,6 +33,13 @@ export function LeadComposer({ stage, onAdded, onClose }: { stage: LeadStage; on
   const ready = !!found.name && !found.tooYoung && !busy
 
   useEffect(() => area.current?.focus({ preventScroll: true }), [])
+  useEffect(() => () => void (photo && URL.revokeObjectURL(photo.url)), [photo])
+
+  const addPhoto = async (image?: Blob | null) => {
+    const made = await (image ? crop(image) : choose())
+    if (made) setPhoto({ ...made, url: URL.createObjectURL(made.face) })
+    if (!mobile) area.current?.focus()
+  }
 
   const slots = [
     { key: "Prénom", value: found.name },
@@ -46,8 +58,14 @@ export function LeadComposer({ stage, onAdded, onClose }: { stage: LeadStage; on
       const { tooYoung: _tooYoung, ...fields } = found
       const lead = await store.createLead({ ...fields, stage, stageAt: at, history: [{ stage, at, by: me }], owner: me })
       onAdded(lead)
+      if (photo)
+        setLeadPhoto(lead.id, photo).catch((e) => {
+          console.error(e)
+          toast(`${lead.name} est ajoutée, mais pas sa photo. Remets-la depuis sa fiche.`, "error")
+        })
       await refresh()
       setText("")
+      setPhoto(null)
       if (!mobile) area.current?.focus()
     } catch (e) {
       console.error(e)
@@ -65,29 +83,54 @@ export function LeadComposer({ stage, onAdded, onClose }: { stage: LeadStage; on
         e.preventDefault()
         add()
       }}
+      data-dropping={dropping}
+      onPaste={(e) => {
+        const image = imageIn(e.clipboardData)
+        if (!image) return
+        e.preventDefault()
+        addPhoto(image)
+      }}
+      onDragOver={(e) => hasFiles(e.dataTransfer) && setDropping(true)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(e) => {
+        setDropping(false)
+        const image = imageIn(e.dataTransfer)
+        if (!image) return
+        e.preventDefault()
+        addPhoto(image)
+      }}
     >
-      <textarea
-        ref={area}
-        className="lead-new-text"
-        rows={mobile ? 3 : 2}
-        spellCheck={false}
-        enterKeyHint="done"
-        maxLength={240}
-        placeholder="Inès, 23, Lille, esthéticienne, @ines.mnt"
-        aria-label="Prénom, âge, ville, métier, Insta"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            add()
-          }
-          if (e.key === "Escape") {
-            e.preventDefault()
-            onClose()
-          }
-        }}
-      />
+      <div className="lead-new-top">
+        <button type="button" className="lead-new-photo" data-on={!!photo} aria-label={photo ? "Changer la photo" : "Ajouter une photo"} title={photo ? "Changer la photo" : "Ajouter une photo"} onClick={() => addPhoto()}>
+          {photo ? (
+            <motion.img key={photo.url} src={photo.url} alt="" draggable={false} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 480, damping: 26 }} />
+          ) : (
+            <CameraIcon size={mobile ? 22 : 17} />
+          )}
+        </button>
+        <textarea
+          ref={area}
+          className="lead-new-text"
+          rows={mobile ? 3 : 2}
+          spellCheck={false}
+          enterKeyHint="done"
+          maxLength={240}
+          placeholder="Inès, 23, Lille, esthéticienne, @ines.mnt"
+          aria-label="Prénom, âge, ville, métier, Insta"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              add()
+            }
+            if (e.key === "Escape") {
+              e.preventDefault()
+              onClose()
+            }
+          }}
+        />
+      </div>
       <div className="lead-slots">
         {slots.map((s) => (
           <span key={s.key} className="lead-slot" data-on={!!s.value}>
