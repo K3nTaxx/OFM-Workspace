@@ -9,6 +9,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   SignOutIcon,
+  UsersIcon,
   WalletIcon,
 } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
@@ -17,6 +18,7 @@ import { DEMO_MODE, useAuth } from "../auth/AuthProvider"
 import { resetDemo } from "../data/demoStore"
 import { useWorkspace } from "../data/workspace"
 import { modKey, plural } from "../lib/format"
+import { inProgress } from "../lib/leads"
 import { useUI } from "../ui/UIProvider"
 import { CallThumbnail } from "./CallThumbnail"
 import { Avatar } from "./Controls"
@@ -94,7 +96,7 @@ export function ProfileButton({ className = "" }: { className?: string }) {
 
 /**
  * Barre d'onglets du téléphone (façon iOS), cinq onglets de même taille : Accueil, Bibliothèque, l'assistant au
- * milieu (pastille bleue), Dépenses, Recherche. Appels et Notes s'ouvrent depuis l'accueil. Toucher l'onglet déjà
+ * milieu (pastille bleue), Dépenses, Recherche. Appels, Notes et Profils s'ouvrent depuis l'accueil. Toucher l'onglet déjà
  * ouvert remonte la page tout en haut.
  */
 export function TabBar() {
@@ -102,7 +104,7 @@ export function TabBar() {
   const { pathname } = useLocation()
   const { paletteOpen, setPaletteOpen } = useUI()
   const tabs = [
-    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/" || pathname.startsWith("/appels") || pathname === "/notes", to: "/" },
+    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/" || pathname.startsWith("/appels") || pathname === "/notes" || pathname === "/profils", to: "/" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
     { key: "ai", label: "Assistant", Icon: ChatsCircleIcon, active: pathname === "/assistant", to: "/assistant" },
     { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
@@ -140,7 +142,7 @@ export function Sidebar() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [params] = useSearchParams()
-  const { calls, documents, notes } = useWorkspace()
+  const { calls, documents, notes, leads } = useWorkspace()
   const { setPaletteOpen, openNewCall } = useUI()
   const { session } = useAuth()
   const openProfile = useProfileMenu()
@@ -175,6 +177,13 @@ export function Sidebar() {
             label="Calendrier"
             active={pathname === "/appels" && view === "calendrier"}
             onClick={() => navigate("/appels?vue=calendrier")}
+          />
+          <NavItem
+            icon={<UsersIcon size={17} />}
+            label="Profils"
+            count={inProgress(leads).length}
+            active={pathname === "/profils"}
+            onClick={() => navigate("/profils")}
           />
           <NavItem
             icon={<BooksIcon size={17} />}

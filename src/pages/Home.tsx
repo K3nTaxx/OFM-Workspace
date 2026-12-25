@@ -17,9 +17,11 @@ import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
 import { Avatar, Checkbox, Kbd, Segmented, TypeTag } from "../components/Controls"
+import { LeadFlow } from "../components/LeadFlow"
 import type { Call, Note } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { duration, fmt, plural, relativeDay } from "../lib/format"
+import { atStage, CLOSER } from "../lib/leads"
 import { summaryExcerpt } from "../lib/summaryMarkdown"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
@@ -37,7 +39,7 @@ const noteWhen = (iso: string) => {
 
 export function Home() {
   const navigate = useNavigate()
-  const { calls, categories, documents, expenses, expensesReady, notes, patchCall } = useWorkspace()
+  const { calls, categories, documents, expenses, expensesReady, leads, leadsReady, notes, patchCall } = useWorkspace()
   const mobile = useIsMobile()
   const { openNewCall, openNewDoc, setPreviewDocId } = useUI()
   const [callView, setCallView] = useState<"galerie" | "calendrier">("galerie")
@@ -53,6 +55,7 @@ export function Home() {
     [calls],
   )
 
+  const toSend = useMemo(() => atStage(leads, "ready"), [leads])
   const recentNotes = useMemo(() => [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3), [notes])
 
   const toggleAction = (call: Call, actionId: string) =>
@@ -275,6 +278,29 @@ export function Home() {
                   </div>
                 </section>
               )}
+
+              <section className="panel panel--leads" onClick={() => navigate("/profils")}>
+                <div className="panel-head">
+                  <span className="section-title">Profils</span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--icon"
+                    aria-label="Nouveau profil"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      navigate("/profils?nouveau=1")
+                    }}
+                  >
+                    <PlusIcon size={14} />
+                  </button>
+                </div>
+                {leadsReady && <LeadFlow leads={leads} onSelect={() => navigate("/profils")} />}
+                {toSend.length > 0 && (
+                  <p className="leads-todo">
+                    À envoyer à {CLOSER} : <b>{toSend.map((l) => l.name).join(", ")}</b>
+                  </p>
+                )}
+              </section>
 
               <section className="panel panel--todo">
                 <div className="panel-head">

@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { FILES_BUCKET } from "../lib/supabase"
 import { normalizeSummary } from "../lib/summaryMarkdown"
-import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, ExpenseInput, Note } from "./types"
+import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, ExpenseInput, Lead, LeadInput, Note } from "./types"
 
 type Row = Record<string, unknown>
 
@@ -130,6 +130,46 @@ const fromExpense = (e: ExpenseInput): Row => {
     ["createdBy", "created_by"],
   ]
   for (const [k, col] of map) if (k in e) row[col] = e[k] ?? null
+  return row
+}
+
+const toLead = (r: Row): Lead => ({
+  id: r.id as string,
+  name: r.name as string,
+  age: (r.age as number) ?? null,
+  city: (r.city as string) ?? null,
+  job: (r.job as string) ?? null,
+  insta: (r.insta as string) ?? null,
+  experience: (r.experience as Lead["experience"]) ?? null,
+  starred: !!r.starred,
+  notes: (r.notes as string) ?? "",
+  owner: (r.owner as string) ?? null,
+  stage: r.stage as Lead["stage"],
+  stageAt: r.stage_at as string,
+  history: (r.history as Lead["history"]) ?? [],
+  createdBy: (r.created_by as string) ?? null,
+  createdAt: r.created_at as string,
+  updatedAt: r.updated_at as string,
+})
+
+const fromLead = (l: LeadInput): Row => {
+  const row: Row = {}
+  const map: [keyof LeadInput, string][] = [
+    ["name", "name"],
+    ["age", "age"],
+    ["city", "city"],
+    ["job", "job"],
+    ["insta", "insta"],
+    ["experience", "experience"],
+    ["starred", "starred"],
+    ["notes", "notes"],
+    ["owner", "owner"],
+    ["stage", "stage"],
+    ["stageAt", "stage_at"],
+    ["history", "history"],
+    ["createdBy", "created_by"],
+  ]
+  for (const [k, col] of map) if (k in l) row[col] = l[k] ?? null
   return row
 }
 
@@ -271,6 +311,22 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
       must(await sb.from("expenses").delete().eq("id", id))
     },
 
+    async listLeads() {
+      return must(await sb.from("leads").select("*").order("stage_at", { ascending: false })).map(toLead)
+    },
+
+    async createLead(input) {
+      return toLead(must(await sb.from("leads").insert(fromLead({ ...input, createdBy: currentMember() })).select().single()))
+    },
+
+    async updateLead(id, patch) {
+      return toLead(must(await sb.from("leads").update(fromLead(patch)).eq("id", id).select().single()))
+    },
+
+    async deleteLead(id) {
+      must(await sb.from("leads").delete().eq("id", id))
+    },
+
     subscribe(onChange) {
       const channel = sb
         .channel("workspace-ofm")
@@ -279,6 +335,7 @@ export function createSupabaseStore(sb: SupabaseClient, currentMember: () => str
         .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, onChange)
         .on("postgres_changes", { event: "*", schema: "public", table: "notes" }, onChange)
         .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, onChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, onChange)
         .subscribe()
       return () => {
         sb.removeChannel(channel)

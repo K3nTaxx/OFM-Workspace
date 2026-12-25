@@ -11,6 +11,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   UploadSimpleIcon,
+  UsersIcon,
   WalletIcon,
 } from "@phosphor-icons/react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -18,6 +19,7 @@ import { createPortal } from "react-dom"
 import { useNavigate } from "react-router-dom"
 import { useWorkspace } from "../data/workspace"
 import { relativeDay } from "../lib/format"
+import { stageInfo } from "../lib/leads"
 import { useUI } from "../ui/UIProvider"
 import { useLayer } from "../ui/layers"
 
@@ -39,7 +41,7 @@ const norm = (s: string) =>
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, openNewCall, openNewDoc, setPreviewDocId } = useUI()
-  const { calls, documents, categories, notes, store, refresh } = useWorkspace()
+  const { calls, documents, categories, notes, leads, store, refresh } = useWorkspace()
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [active, setActive] = useState(0)
@@ -78,8 +80,17 @@ export function CommandPalette() {
       { id: "go-cal", group: "Aller à", label: "Calendrier", icon: <CalendarBlankIcon size={16} />, keywords: "calendrier mois", run: go("/appels?vue=calendrier") },
       { id: "go-lib", group: "Aller à", label: "Bibliothèque", icon: <BooksIcon size={16} />, keywords: "bibliotheque pdf documents", run: go("/bibliotheque") },
       { id: "go-notes", group: "Aller à", label: "Notes", icon: <NotePencilIcon size={16} />, keywords: "notes bloc-notes", run: go("/notes") },
+      { id: "go-leads", group: "Aller à", label: "Profils", icon: <UsersIcon size={16} />, keywords: "profils filles tinder pistes modeles enzo insta closing", run: go("/profils") },
       { id: "go-money", group: "Aller à", label: "Dépenses", icon: <WalletIcon size={16} />, keywords: "depenses argent solde rembourser doit", run: go("/depenses") },
     ]
+    base.splice(2, 0, {
+      id: "new-lead",
+      group: "Actions",
+      label: "Nouveau profil",
+      icon: <UsersIcon size={16} />,
+      keywords: "profil fille tinder piste ajouter modele",
+      run: go("/profils?nouveau=1"),
+    })
     base.splice(2, 0, {
       id: "new-expense",
       group: "Actions",
@@ -109,6 +120,15 @@ export function CommandPalette() {
       keywords: n.blocks.map((b) => b.text).join(" "),
       run: go(`/notes?note=${n.id}`),
     }))
+    const leadItems: Item[] = leads.map((l) => ({
+      id: `lead-${l.id}`,
+      group: "Profils",
+      label: [l.name, l.age && `${l.age} ans`, l.city].filter(Boolean).join(", "),
+      hint: stageInfo(l.stage).label,
+      icon: <UsersIcon size={16} />,
+      keywords: `${l.job ?? ""} ${l.insta ?? ""} ${l.notes}`,
+      run: go(`/profils?profil=${l.id}`),
+    }))
     const callItems: Item[] = calls.map((c) => ({
       id: `call-${c.id}`,
       group: "Appels",
@@ -130,13 +150,13 @@ export function CommandPalette() {
         setPreviewDocId(d.id)
       },
     }))
-    return [...base, ...callItems, ...noteItems, ...docItems]
-  }, [calls, documents, categories, notes, store, refresh, navigate, openNewCall, openNewDoc, setPreviewDocId])
+    return [...base, ...leadItems, ...callItems, ...noteItems, ...docItems]
+  }, [calls, documents, categories, notes, leads, store, refresh, navigate, openNewCall, openNewDoc, setPreviewDocId])
 
   const filtered = useMemo(() => {
     const text = q.trim()
     const nq = norm(text)
-    if (!nq) return items.filter((i) => i.group !== "Documents").slice(0, 12)
+    if (!nq) return items.filter((i) => i.group !== "Documents" && i.group !== "Profils").slice(0, 12)
     const found = items.filter((i) => norm(`${i.label} ${i.keywords}`).includes(nq)).slice(0, 30)
     if (text.length < 3) return found
     // Poser la question à l'assistant : en premier si ça ressemble à une question, sinon après les résultats
@@ -189,7 +209,7 @@ export function CommandPalette() {
               <input
                 autoFocus
                 value={q}
-                placeholder="Rechercher un appel, un document, une action…"
+                placeholder="Rechercher un appel, un profil, un document…"
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown") {

@@ -2,7 +2,7 @@
 // ce fichier part sur GitHub).
 import { fromLegacy } from "../lib/summaryMarkdown"
 import { addDays, format } from "date-fns"
-import type { Call, Category, DocumentItem, Expense, Note, NoteBlock } from "./types"
+import type { Call, Category, DocumentItem, Expense, Lead, LeadStage, Note, NoteBlock } from "./types"
 
 const day = (offset: number) => format(addDays(new Date(), offset), "yyyy-MM-dd")
 const iso = (offset: number) => addDays(new Date(), offset).toISOString()
@@ -336,5 +336,27 @@ export function buildSeedExpenses(): Expense[] {
   return rows.map(([amountCents, label, paidBy, forWhom, ago, kind = "expense"]) => {
     const at = new Date(Date.now() - ago * 86_400_000).toISOString()
     return { id: crypto.randomUUID(), kind, amountCents, label: label || null, paidBy, forWhom, date: day(ago), createdBy: paidBy, createdAt: at, updatedAt: at }
+  })
+}
+
+/** Profils d'exemple (inventés) : un peu de tout, à chaque étape. */
+export function buildSeedLeads(): Lead[] {
+  const at = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString()
+  const path: LeadStage[] = ["discussion", "ready", "sent", "signed"]
+  const rows: (Partial<Lead> & { name: string; stage: LeadStage; days: number[]; owner: string })[] = [
+    { name: "Inès", age: 23, city: "Lille", job: "Esthéticienne", stage: "discussion", days: [1], owner: "quentin", notes: "Elle a demandé ce que je faisais, je lui ai parlé du business." },
+    { name: "Chloé", age: 26, city: "Nantes", job: "Barmaid", experience: "current", stage: "discussion", days: [6], owner: "logan", starred: true, notes: "A déjà un compte OF mais ne sait pas le gérer." },
+    { name: "Manon", age: 21, city: "Biarritz", job: "Vendeuse", stage: "discussion", days: [0], owner: "quentin" },
+    { name: "Sarah", age: 24, city: "Paris", job: "Mannequin", insta: "sarah.exemple", experience: "before", stage: "ready", days: [4, 0], owner: "quentin", starred: true },
+    { name: "Léa", age: 22, city: "Deauville", job: "Coach sportive", stage: "ready", days: [5, 2], owner: "logan" },
+    { name: "Jade", age: 27, city: "Paris", job: "Influenceuse", insta: "jade.exemple", experience: "current", stage: "sent", days: [8, 7, 5], owner: "quentin", notes: "Enzo lui a envoyé un vocal, elle doit rappeler." },
+    { name: "Emma", age: 25, city: "La Rochelle", job: "Coiffeuse", insta: "emma.exemple", experience: "never", stage: "sent", days: [3, 2, 1], owner: "logan" },
+    { name: "Lola", age: 24, city: "Bordeaux", job: "Serveuse", insta: "lola.exemple", experience: "before", stage: "signed", days: [14, 12, 11, 3], owner: "quentin" },
+    { name: "Camille", age: 29, city: "Lyon", stage: "lost", days: [9, 4], owner: "logan", notes: "Pas intéressée." },
+  ]
+  return rows.map(({ days, ...r }) => {
+    const history = days.map((d, i) => ({ stage: r.stage === "lost" && i === days.length - 1 ? ("lost" as const) : path[i], at: at(d), by: r.owner }))
+    const last = history[history.length - 1].at
+    return { id: crypto.randomUUID(), starred: false, notes: "", ...r, stageAt: last, history, createdBy: r.owner, createdAt: history[0].at, updatedAt: last }
   })
 }

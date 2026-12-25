@@ -3,8 +3,8 @@
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval"
 import { makeDemoPdf } from "../lib/demoPdf"
 import { normalizeSummary } from "../lib/summaryMarkdown"
-import { SEED_CATEGORIES, buildSeedCalls, buildSeedDocuments, buildSeedExpenses, buildSeedNotes, DEMO_TRANSCRIPT } from "./seed"
-import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, Note, TranscriptFile } from "./types"
+import { SEED_CATEGORIES, buildSeedCalls, buildSeedDocuments, buildSeedExpenses, buildSeedLeads, buildSeedNotes, DEMO_TRANSCRIPT } from "./seed"
+import type { Call, CallInput, Category, DataStore, DocumentInput, DocumentItem, Expense, Lead, Note, TranscriptFile } from "./types"
 
 const KEY = "ofm.demo.v1"
 
@@ -16,6 +16,8 @@ interface DemoState {
   notes?: (Note & { owner: string })[]
   /** Dépenses partagées ; absent des anciennes sauvegardes (rempli avec les exemples). */
   expenses?: Expense[]
+  /** Profils suivis par l'équipe ; absent des anciennes sauvegardes (rempli avec les exemples). */
+  leads?: Lead[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -149,6 +151,47 @@ export function createDemoStore(currentMember: () => string | null): DataStore {
 
     async deleteExpense(id) {
       state = { ...state, expenses: (state.expenses ?? []).filter((e) => e.id !== id) }
+      save()
+    },
+
+    async listLeads() {
+      if (!state.leads) {
+        state.leads = buildSeedLeads()
+        localStorage.setItem(KEY, JSON.stringify(state))
+      }
+      return [...state.leads]
+    },
+
+    async createLead(input) {
+      const at = now()
+      const lead: Lead = {
+        id: uid(),
+        name: "",
+        starred: false,
+        notes: "",
+        stage: "discussion",
+        stageAt: at,
+        history: [],
+        ...input,
+        createdBy: currentMember(),
+        createdAt: at,
+        updatedAt: at,
+      }
+      state = { ...state, leads: [...(state.leads ?? []), lead] }
+      save()
+      return lead
+    },
+
+    async updateLead(id, patch) {
+      let updated: Lead | undefined
+      state = { ...state, leads: (state.leads ?? []).map((l) => (l.id === id ? (updated = { ...l, ...patch, updatedAt: now() }) : l)) }
+      save()
+      if (!updated) throw new Error("Profil introuvable")
+      return updated
+    },
+
+    async deleteLead(id) {
+      state = { ...state, leads: (state.leads ?? []).filter((l) => l.id !== id) }
       save()
     },
 

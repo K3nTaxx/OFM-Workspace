@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider"
 import { supabase } from "../lib/supabase"
 import { createDemoStore } from "./demoStore"
 import { createSupabaseStore } from "./supabaseStore"
-import type { Call, Category, DataStore, DocumentItem, Expense, Note, NoteInput } from "./types"
+import type { Call, Category, DataStore, DocumentItem, Expense, Lead, LeadInput, Note, NoteInput } from "./types"
 
 interface WorkspaceValue {
   store: DataStore
@@ -20,6 +20,11 @@ interface WorkspaceValue {
   expenses: Expense[]
   /** Vrai dès que les dépenses ont pu être lues : avant, on n'affiche aucun solde (« quittes » serait faux). */
   expensesReady: boolean
+  /** Profils (pistes Tinder) de l'équipe ; `leadsReady` : vrai dès qu'ils ont pu être lus. */
+  leads: Lead[]
+  leadsReady: boolean
+  /** Modifie un profil à partir de sa dernière version (affiché aussitôt, puis enregistré). */
+  patchLead: (id: string, change: LeadInput | ((lead: Lead) => LeadInput)) => Promise<void>
   loaded: boolean
   refresh: () => Promise<void>
 }
@@ -42,26 +47,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Note[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [expensesReady, setExpensesReady] = useState(false)
+  const [leads, setLeads] = useState<Lead[]>([])
+  const [leadsReady, setLeadsReady] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const latestCalls = useRef<Call[]>([])
+  const latestLeads = useRef<Lead[]>([])
   const lastRefresh = useRef(0)
 
   const refresh = useCallback(async () => {
     // Si plusieurs rafraîchissements se croisent (sauvegarde, temps réel, autre onglet), seul le dernier lancé compte
     const id = ++lastRefresh.current
     try {
-      const [c, cat, d, n, e] = await Promise.all([
+      const [c, cat, d, n, e, l] = await Promise.all([
         store.listCalls(),
         store.listCategories(),
         store.listDocuments(),
         // Sans la table des notes (base pas encore mise à jour), le reste du logiciel fonctionne quand même
         store.listNotes().catch(() => [] as Note[]),
         store.listExpenses().catch(() => null),
+        store.listLeads().catch(() => null),
       ])
       if (id !== lastRefresh.current) return
       if (e) {
         setExpenses(e.sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date))))
         setExpensesReady(true)
+      }
+      if (l) {
+        latestLeads.current = l
+        setLeads(l)
+        setLeadsReady(true)
       }
       setNotes(n.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
       latestCalls.current = c.sort((a, b) => (a.date === b.date ? b.number - a.number : b.date.localeCompare(a.date)))
@@ -93,6 +107,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [store, refresh],
   )
 
+  const patchLead = useCallback<WorkspaceValue["patchLead"]>(
+    async (id, change) => {
+      const current = latestLeads.current.find((l) => l.id === id)
+      if (!current) return
+      const patch = typeof change === "function" ? change(current) : change
+      latestLeads.current = latestLeads.current.map((l) => (l.id === id ? { ...l, ...patch, updatedAt: new Date().toISOString() } : l))
+      setLeads(latestLeads.current)
+      try {
+        await store.updateLead(id, patch)
+      } finally {
+        await refresh()
+      }
+    },
+    [store, refresh],
+  )
+
   useEffect(() => {
     refresh()
     let timer: number | undefined
@@ -115,8 +145,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, loaded, refresh }),
-    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, loaded, refresh],
+    () => ({ store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, loaded, refresh }),
+    [store, patchCall, calls, categories, documents, notes, patchNote, expenses, expensesReady, leads, leadsReady, patchLead, loaded, refresh],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }

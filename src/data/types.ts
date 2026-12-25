@@ -121,6 +121,38 @@ export interface Expense {
 
 export type ExpenseInput = Partial<Omit<Expense, "id" | "createdAt" | "updatedAt">>
 
+/** Où en est une piste : on discute → à envoyer à Enzo → chez Enzo → signée (notre modèle), ou sans suite. */
+export type LeadStage = "discussion" | "ready" | "sent" | "signed" | "lost"
+
+/** OnlyFans : jamais fait, déjà fait avant, en fait en ce moment. */
+export type LeadExperience = "never" | "before" | "current"
+
+/** Une fille rencontrée sur Tinder, suivie par toute l'équipe. `age` : 18 ans minimum (refusé aussi par la base). */
+export interface Lead {
+  id: string
+  name: string
+  age?: number | null
+  city?: string | null
+  job?: string | null
+  /** Pseudo Instagram, sans le « @ ». */
+  insta?: string | null
+  experience?: LeadExperience | null
+  /** Fort potentiel : en haut de son étape. */
+  starred: boolean
+  notes: string
+  /** Qui lui parle (quentin ou logan). */
+  owner?: string | null
+  stage: LeadStage
+  /** Date d'entrée dans l'étape actuelle. */
+  stageAt: string
+  history: { stage: LeadStage; at: string; by?: string | null }[]
+  createdBy?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type LeadInput = Partial<Omit<Lead, "id" | "createdAt" | "updatedAt">>
+
 export interface DataStore {
   readonly mode: "demo" | "supabase"
   listCalls(): Promise<Call[]>
@@ -152,6 +184,12 @@ export interface DataStore {
   createExpense(input: ExpenseInput): Promise<Expense>
   updateExpense(id: string, patch: ExpenseInput): Promise<Expense>
   deleteExpense(id: string): Promise<void>
+
+  /** Profils (pistes Tinder) de l'équipe. */
+  listLeads(): Promise<Lead[]>
+  createLead(input: LeadInput): Promise<Lead>
+  updateLead(id: string, patch: LeadInput): Promise<Lead>
+  deleteLead(id: string): Promise<void>
 
   /** Prévient quand quelqu'un (soi-même ou l'autre compte) modifie les données. */
   subscribe(onChange: () => void): () => void

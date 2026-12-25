@@ -15,6 +15,7 @@ import { CallDetail } from "./pages/CallDetail"
 import { Expenses } from "./pages/Expenses"
 import { Calls } from "./pages/Calls"
 import { Home } from "./pages/Home"
+import { Leads } from "./pages/Leads"
 import { Library } from "./pages/Library"
 import { Notes } from "./pages/Notes"
 import { brandReady } from "./ui/assets"
@@ -80,6 +81,7 @@ function Pages() {
             <Route path="/appels/:id" element={<CallDetail />} />
             <Route path="/bibliotheque" element={<Library />} />
             <Route path="/notes" element={<Notes />} />
+            <Route path="/profils" element={<Leads />} />
             <Route path="/depenses" element={<Expenses />} />
             <Route path="/assistant" element={<Assistant />} />
             <Route path="*" element={<Home />} />
