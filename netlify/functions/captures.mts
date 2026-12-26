@@ -38,9 +38,11 @@ Les champs (null dès que ce n'est pas écrit clairement, ne devine jamais) :
 - job : son métier ou ses études, en 1 à 4 mots, avec une majuscule (« Esthéticienne », « Étudiante en droit »).
 - insta : son pseudo Instagram exact, recopié lettre par lettre (points, tirets bas et chiffres compris), sans @. Si la conversation est sur Instagram, c'est le pseudo affiché en haut. Un pseudo Snapchat va dans les notes, pas ici.
 - onlyfans : « never » si elle dit n'en avoir jamais fait, « before » si elle en a fait et a arrêté, « current » si elle en fait en ce moment (OnlyFans, MYM ou équivalent). null si le sujet n'est pas abordé ou si on ne sait pas.
-- notes : le résumé, 2 à 6 lignes très courtes (moins de 90 caractères chacune), en français, style télégraphique, sans répéter les champs ci-dessus.
+- notes : le résumé, 2 à 6 lignes très courtes (moins de 90 caractères chacune), en français correct avec tous les accents, style télégraphique, sans répéter les champs ci-dessus.
 
-Dans les notes, par ordre d'importance : ce qu'elle pense de la proposition (motivée, hésite, pourquoi), ses freins et ses conditions, quand elle est disponible, son numéro ou son Snap si elle le donne, ce qui aide à relancer la discussion (passion, projet, voyage, animal…), et en dernier où en est la conversation (« On lui a proposé un appel, pas encore répondu »). Seulement ce qui est dans les captures, sans avis ni conseil, sans emoji. N'y mets rien sur sa santé, sa religion, ses opinions politiques, ses origines ou sa vie intime. S'il n'y a rien d'utile, liste vide.
+Dans les notes, par ordre d'importance : ce qu'elle pense de la proposition (motivée, hésite, pourquoi), ses freins et ses conditions, quand elle est disponible, son numéro ou son Snap si elle le donne, ce qui aide à relancer la discussion (passion, projet, voyage, animal…), et en dernier où en est la conversation, en disant qui a fait quoi (« On lui a proposé un appel, elle n'a pas encore répondu »). Seulement ce qui est dans les captures, sans avis ni conseil, sans emoji. N'y mets rien sur sa santé, sa religion, ses opinions politiques, ses origines ou sa vie intime. S'il n'y a rien d'utile, liste vide ; pas de ligne creuse comme « Conversation en cours ».
+
+Exemple de notes : ["Motivée, mais veut garder son travail à côté", "Peur que ses collègues la reconnaissent", "Dispo le week-end, numéro : 06 12 34 56 78", "Part à Lisbonne en mars, fait de la danse", "On doit lui envoyer un vocal pour expliquer les pourcentages"]
 
 Si une fiche existe déjà, elle t'est donnée : les notes ne contiennent alors que ce qui est nouveau. Si elle dit autre chose que la fiche (déménagement, nouveau métier…), écris-le dans une ligne de notes.
 
@@ -130,6 +132,41 @@ function readKnown(known: unknown) {
   return lines.length ? `Sa fiche actuelle :\n${lines.map(([label, v]) => `${label} : ${v}`).join("\n")}` : "Elle n'a pas encore de fiche."
 }
 
+/** Au bout de ce temps sans réponse, la même demande repart en parallèle. */
+const SECOND_AFTER_MS = 2_600
+
+/**
+ * La première réponse qui arrive : le temps de Google varie de 1,5 à 5 s pour les mêmes images, une deuxième demande
+ * lancée quand la première traîne (ou échoue) évite presque toutes les longues attentes. La perdante est arrêtée.
+ */
+async function firstOf<T>(run: (signal: AbortSignal, who: string) => Promise<T>, signal: AbortSignal): Promise<T> {
+  const stop = new AbortController()
+  const all = AbortSignal.any([signal, stop.signal])
+  const first = run(all, "")
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const second = new Promise<T>((resolve, reject) => {
+    let gone = false
+    const go = () => {
+      clearTimeout(timer)
+      if (gone) return
+      gone = true
+      if (all.aborted) return reject(new LlmError(503, "arrêté"))
+      run(all, "2e : ").then(resolve, reject)
+    }
+    timer = setTimeout(go, SECOND_AFTER_MS)
+    first.catch(go)
+  })
+  try {
+    return await Promise.any([first, second])
+  } catch (e) {
+    // Les deux ont échoué : la raison de la première est la plus parlante (quota, clé refusée…)
+    throw e instanceof AggregateError ? e.errors[0] : e
+  } finally {
+    clearTimeout(timer)
+    stop.abort()
+  }
+}
+
 export default async (req: Request, _context: Context) => {
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405)
   const started = Date.now()
@@ -157,32 +194,33 @@ export default async (req: Request, _context: Context) => {
   // Netlify coupe la fonction vers 30 s : on s'arrête avant, avec un message
   const timer = setTimeout(() => abort.abort(), 26_000)
   const trace: string[] = []
-  let text = ""
+
+  /** Une lecture complète ; échoue si la réponse n'est pas utilisable. */
+  const read = async (signal: AbortSignal, who: string) => {
+    let text = ""
+    await streamChat({
+      provider,
+      signal,
+      deadline: started + 24_000,
+      firstWordMs: 9_000,
+      maxTokens: 3000,
+      format: FORMAT,
+      messages: [
+        { role: "system", content: INSTRUCTIONS },
+        { role: "user", content },
+      ],
+      onText: (t) => (text += t),
+      onRestart: () => (text = ""),
+      onTrace: (line) => trace.push(`${who}${line}`),
+    })
+    const answer = readAnswer(text)
+    if (!answer) throw new LlmError(503, `réponse illisible (${text.length} caractères)`)
+    return answer
+  }
+
   try {
-    // Réponse illisible (rare) : un seul nouvel essai, s'il reste du temps
-    for (let round = 0; round < 2; round++) {
-      text = ""
-      await streamChat({
-        provider,
-        signal: abort.signal,
-        deadline: started + 24_000,
-        firstWordMs: 9_000,
-        maxTokens: 3000,
-        format: FORMAT,
-        messages: [
-          { role: "system", content: INSTRUCTIONS },
-          { role: "user", content },
-        ],
-        onText: (t) => (text += t),
-        onRestart: () => (text = ""),
-        onTrace: (line) => trace.push(line),
-      })
-      const answer = readAnswer(text)
-      if (answer) return json({ ...answer, ms: Date.now() - started, trace }, 200)
-      trace.push(`réponse illisible (${text.length} caractères)`)
-      if (Date.now() - started > 14_000) break
-    }
-    return json({ error: "L'IA n'a pas réussi à lire ces captures. Réessaie.", code: "busy", trace }, 503)
+    const answer = await firstOf(read, abort.signal)
+    return json({ ...answer, ms: Date.now() - started, trace }, 200)
   } catch (e) {
     console.error("captures :", e instanceof Error ? e.message : e)
     const status = e instanceof LlmError ? e.status : 0
