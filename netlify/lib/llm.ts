@@ -1,12 +1,15 @@
 /**
- * Modèle de langue de l'assistant, lu au fil de l'eau (format « chat completions », le même chez Google et Mistral).
+ * Modèle de langue de l'assistant et de la lecture des captures, lu au fil de l'eau (format « chat completions », le même chez Google et Mistral).
  * On prend le premier fournisseur dont la clé est posée dans les variables Netlify. Gratuit : Google Gemini (clé
  * Google AI Studio). Si un modèle n'est pas disponible ou que son quota gratuit est épuisé, on passe au suivant.
  */
 
+export type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant"
-  content: string
+  /** Du texte, ou un mélange de textes et d'images (lecture des captures d'écran). */
+  content: string | ChatPart[]
 }
 
 interface Provider {
@@ -94,6 +97,10 @@ export async function streamChat(opts: {
   /** Heure (Date.now()) à ne pas dépasser : plus aucun essai s'il ne reste pas assez de temps. */
   deadline?: number
   maxTokens?: number
+  /** Attente maximale avant le premier mot (les images demandent un peu plus de temps que le texte). */
+  firstWordMs?: number
+  /** Forme imposée de la réponse (« response_format ») ; un modèle qui la refuse est redemandé sans elle. */
+  format?: Record<string, unknown>
   /** Ce qui s'est passé pour chaque modèle essayé (pour comprendre un échec). */
   onTrace?: (line: string) => void
   /** Réponse coupée en route : le texte déjà écrit est à effacer, un autre modèle recommence. */
@@ -109,6 +116,7 @@ export async function streamChat(opts: {
   // Modèles à ne plus essayer pour cette question (inconnu, quota du jour épuisé…), et réglage refusé
   const dead = new Set<string>()
   const noExtra = new Set<string>()
+  const noFormat = new Set<string>()
   const attempts = schedule(provider.models)
   let previous: { model: string; busy: boolean } | null = null
 
@@ -124,12 +132,13 @@ export async function streamChat(opts: {
       break
     }
     const extra = noExtra.has(model) ? undefined : provider.extra
+    const format = opts.format && !noFormat.has(model) ? { response_format: opts.format } : undefined
     const started = Date.now()
     const attempt = new AbortController()
     const stop = () => attempt.abort()
     opts.signal.addEventListener("abort", stop)
     let slow = false
-    const waitFirst = Math.min(FIRST_WORD_MS, left - 1_000)
+    const waitFirst = Math.min(opts.firstWordMs ?? FIRST_WORD_MS, left - 1_000)
     const firstWord = setTimeout(() => {
       slow = true
       attempt.abort()
@@ -140,7 +149,7 @@ export async function streamChat(opts: {
       const res = await fetch(provider.url, {
         method: "POST",
         headers: { authorization: `Bearer ${provider.apiKey}`, "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: opts.maxTokens ?? 4000, ...extra }),
+        body: JSON.stringify({ model, messages: opts.messages, stream: true, temperature: 0.2, max_tokens: opts.maxTokens ?? 4000, ...extra, ...format }),
         signal: attempt.signal,
       })
       if (!res.ok || !res.body) {
@@ -152,6 +161,11 @@ export async function streamChat(opts: {
         // Réglage de réflexion refusé par ce modèle : même modèle, sans le réglage
         if (res.status === 400 && extra && /reasoning|thinking/i.test(detail)) {
           noExtra.add(model)
+          attempts.splice(i + 1, 0, model)
+          continue
+        }
+        if (res.status === 400 && format && /response_?format|schema|json/i.test(detail)) {
+          noFormat.add(model)
           attempts.splice(i + 1, 0, model)
           continue
         }
