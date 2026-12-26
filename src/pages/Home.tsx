@@ -6,7 +6,6 @@ import {
   LinkSimpleIcon,
   PlusIcon,
   SquaresFourIcon,
-  UploadSimpleIcon,
 } from "@phosphor-icons/react"
 import { format } from "date-fns"
 import { useMemo, useState } from "react"
@@ -16,7 +15,7 @@ import { BalanceFlow, BalanceLine } from "../components/Balance"
 import { CallThumbnail } from "../components/CallThumbnail"
 import { MiniCalendar, MonthCalendar } from "../components/Calendar"
 import { Logo, ProfileButton, Toolbar } from "../components/Chrome"
-import { Avatar, Checkbox, Kbd, Segmented, TypeTag } from "../components/Controls"
+import { Avatar, Checkbox, Segmented, TypeTag } from "../components/Controls"
 import { Face } from "../components/Face"
 import { LeadFlow } from "../components/LeadFlow"
 import type { Call, Note } from "../data/types"
@@ -42,7 +41,7 @@ export function Home() {
   const navigate = useNavigate()
   const { calls, categories, documents, expenses, expensesReady, leads, leadsReady, notes, patchCall } = useWorkspace()
   const mobile = useIsMobile()
-  const { openNewCall, openNewDoc, setPreviewDocId } = useUI()
+  const { openNewCall, setPreviewDocId } = useUI()
   const [callView, setCallView] = useState<"galerie" | "calendrier">("galerie")
 
   const past = calls.filter((c) => c.status !== "planned")
@@ -73,16 +72,6 @@ export function Home() {
         </span>
         <div className="toolbar-spacer" />
         <div className="toolbar-group">
-          <button type="button" className="btn" onClick={() => openNewDoc()}>
-            <UploadSimpleIcon size={15} />
-            Ajouter un document
-            <Kbd>D</Kbd>
-          </button>
-          <button type="button" className="btn btn--primary" onClick={() => openNewCall()}>
-            <PlusIcon size={15} weight="bold" />
-            Nouvel appel
-            <Kbd>N</Kbd>
-          </button>
           <ProfileButton className="mobile-only" />
         </div>
       </Toolbar>

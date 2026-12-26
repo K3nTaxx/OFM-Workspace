@@ -2562,6 +2562,7 @@
     padding: 0 8px;
     font-size: 15px;
     line-height: 1.45;
+    text-wrap: balance;
   }
 
   .asst-examples {

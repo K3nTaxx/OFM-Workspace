@@ -1,5 +1,6 @@
 import {
   ArrowUpIcon,
+  CalendarBlankIcon,
   CaretRightIcon,
   ChatsCircleIcon,
   ClockCounterClockwiseIcon,
@@ -13,6 +14,8 @@ import {
   PlayCircleIcon,
   SidebarSimpleIcon,
   StopIcon,
+  UsersIcon,
+  WalletIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
@@ -27,7 +30,8 @@ import { useWorkspace } from "../data/workspace"
 import { AssistantHistory, conversationMenu } from "../features/AssistantHistory"
 import { answerText, applyEvent, ask, AssistantError, suggestTitle, type Citation, type Exchange, type StreamEvent } from "../lib/assistant"
 import { autoTitle, useConversations, type Conversation } from "../lib/conversations"
-import { ago, plural } from "../lib/format"
+import { ago } from "../lib/format"
+import { stageInfo } from "../lib/leads"
 import { useRemembered } from "../ui/remember"
 import { useIsMobile } from "../ui/useIsMobile"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
@@ -35,10 +39,10 @@ import { useUI } from "../ui/UIProvider"
 
 // Espace insécable avant « ? » : le point d'interrogation ne passe jamais seul à la ligne
 const EXAMPLES = [
+  "Quelles filles il faut relancer\u00a0?",
   "On peut être connectés sur le même compte Tinder en même temps\u00a0?",
-  "Combien de swipes par jour sur Tinder\u00a0?",
+  "Qui doit combien à qui\u00a0?",
   "Comment roder un nouveau compte Instagram\u00a0?",
-  "Qu'est-ce qu'il nous reste à faire après les derniers appels\u00a0?",
 ]
 
 const POP = { type: "spring", stiffness: 520, damping: 34 } as const
@@ -96,7 +100,7 @@ const cleanTitle = (title: string) => title.replace(/^APPEL #\d+\s*/i, "").trim(
 
 /** Nom, précision et icône d'une source, d'après ce qu'elle est dans le logiciel (titre du modèle en secours). */
 function useDescribe() {
-  const { calls, documents, notes, categories } = useWorkspace()
+  const { calls, documents, notes, categories, leads } = useWorkspace()
   return (source: string, fallback: string): { label: string; meta: string; icon: ReactNode } => {
     const url = new URL(source, window.location.origin)
     const callId = url.pathname.match(/^\/appels\/([^/]+)$/)?.[1]
@@ -121,11 +125,20 @@ function useDescribe() {
       const note = notes.find((n) => n.id === noteId)
       return { label: note?.title.trim() || "Note", meta: "Note perso", icon: <NotePencilIcon size={16} /> }
     }
+    if (url.pathname === "/profils") {
+      const lead = leads.find((l) => l.id === url.searchParams.get("profil"))
+      if (lead) return { label: lead.name, meta: `Profil outreach · ${stageInfo(lead.stage).label}`, icon: <UsersIcon size={16} /> }
+      const name = fallback.match(/« (.+) »/)?.[1]
+      return name ? { label: name, meta: "Profil outreach", icon: <UsersIcon size={16} /> } : { label: "Profils outreach", meta: "Liste complète", icon: <UsersIcon size={16} /> }
+    }
+    if (url.pathname === "/depenses") return { label: "Dépenses", meta: "Solde et historique", icon: <WalletIcon size={16} /> }
+    if (url.pathname === "/appels") return { label: "Calendrier", meta: "Appels prévus et passés", icon: <CalendarBlankIcon size={16} /> }
+    if (url.pathname === "/") return { label: "À faire", meta: "Actions pas encore cochées", icon: <ListChecksIcon size={16} /> }
     return { label: fallback, meta: "", icon: <FileIcon size={16} /> }
   }
 }
 
-/** Ouvre une source au bon endroit : passage surligné dans l'appel ou la note, bonne page du PDF. */
+/** Ouvre une source au bon endroit : passage surligné dans l'appel ou la note, bonne page du PDF, fiche du profil. */
 function useOpenCitation() {
   const navigate = useNavigate()
   const { setPreviewDocId } = useUI()
@@ -133,7 +146,7 @@ function useOpenCitation() {
     const url = new URL(c.source, window.location.origin)
     const docId = url.pathname === "/bibliotheque" ? url.searchParams.get("doc") : null
     if (docId) return setPreviewDocId(docId, Number(url.searchParams.get("page")) || null)
-    url.searchParams.set("passage", c.text.slice(0, 200))
+    if (/^\/(appels\/|notes$)/.test(url.pathname)) url.searchParams.set("passage", c.text.slice(0, 200))
     navigate(`${url.pathname}${url.search}`)
   }
 }
@@ -150,7 +163,6 @@ const quote = (text: string) =>
 
 export function Assistant() {
   const { session } = useAuth()
-  const { calls, documents } = useWorkspace()
   const { toast, confirm, openMenu } = useUI()
   const mobile = useIsMobile()
   const [params, setParams] = useSearchParams()
@@ -233,7 +245,7 @@ export function Assistant() {
       id: crypto.randomUUID(),
       question,
       blocks: [],
-      status: "Lecture des appels et de la bibliothèque",
+      status: "Recherche dans tout le logiciel",
       error: null,
       errorCode: null,
       done: false,
@@ -454,8 +466,6 @@ export function Assistant() {
             <motion.div key={currentId ?? "new"} className="asst-thread" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
               {loading ? null : empty ? (
                 <Welcome
-                  calls={calls.length}
-                  documents={documents.length}
                   recent={conversations.slice(0, 3)}
                   onPick={send}
                   onOpen={openConversation}
@@ -472,7 +482,7 @@ export function Assistant() {
                 ref={inputRef}
                 rows={1}
                 value={draft}
-                placeholder={mobile ? "Pose ta question" : "Pose une question sur les appels, la bibliothèque ou tes notes"}
+                placeholder={mobile ? "Pose ta question" : "Pose une question sur tout ce qu'il y a dans le logiciel"}
                 enterKeyHint="send"
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
@@ -536,14 +546,10 @@ export function Assistant() {
 /* ---------------- Accueil de la page ---------------- */
 
 function Welcome({
-  calls,
-  documents,
   recent,
   onPick,
   onOpen,
 }: {
-  calls: number
-  documents: number
   recent: Conversation[]
   onPick: (q: string) => void
   onOpen: (id: string) => void
@@ -554,8 +560,7 @@ function Welcome({
         <ChatsCircleIcon className="asst-welcome-icon" size={40} weight="thin" />
         <h1>Pose ta question</h1>
         <p>
-          L'assistant cherche dans les {plural(calls, "appel", "appels")}, les {plural(documents, "document", "documents")} de la bibliothèque et
-          tes notes, puis te répond en donnant ses sources.
+          L'assistant cherche dans les profils, les appels, le calendrier, la bibliothèque, les dépenses et tes notes, et cite ses sources.
         </p>
       </motion.div>
       <div className="asst-examples">

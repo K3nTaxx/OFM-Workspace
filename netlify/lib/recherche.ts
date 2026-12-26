@@ -1,11 +1,14 @@
 /**
  * Recherche de l'assistant : tout ce que l'équipe a dans le logiciel (résumés, actions et transcriptions des appels,
- * documents de la bibliothèque, notes perso de la personne connectée), découpé en passages et indexé (BM25, en
- * français). Lu avec la connexion de la personne : les règles de la base s'appliquent (ses notes à elle seule).
+ * documents de la bibliothèque, profils outreach, dépenses, notes perso de la personne connectée), découpé en passages
+ * et indexé (BM25, en français). Lu avec la connexion de la personne : les règles de la base s'appliquent (ses notes à
+ * elle seule). Les listes du moment (qui relancer, qui doit combien, prochain appel) viennent d'espace.ts.
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { fmt } from "../../src/lib/format.ts"
+import { buildSpace, EXPENSE_COLUMNS, LEAD_COLUMNS, type ExpenseRow, type LeadRow, type Space } from "./espace.ts"
 
-export type ChunkKind = "resume" | "actions" | "transcription" | "document" | "note"
+export type ChunkKind = "resume" | "actions" | "transcription" | "document" | "note" | "profil" | "depenses" | "calendrier"
 
 export interface Chunk {
   id: string
@@ -23,14 +26,17 @@ export interface Corpus {
   /** Ce qui existe dans le logiciel, en quelques lignes (pour le modèle). */
   overview: string
   search: (query: string, limit: number, exclude?: Set<string>) => Chunk[]
+  /** Listes à jour (profils, dépenses, calendrier, à faire) dont la question parle. */
+  live: Space["live"]
 }
 
-interface CallRow {
+export interface CallRow {
   id: string
   number: number
   title: string
   date: string
   time: string | null
+  duration_min: number | null
   participants: string[] | null
   themes: string[] | null
   summary: { markdown?: string } | null
@@ -49,7 +55,7 @@ interface DocRow {
   url: string | null
   source: string | null
 }
-interface NoteRow {
+export interface NoteRow {
   id: string
   title: string
   blocks: { type?: string; text?: string; done?: boolean }[] | null
@@ -320,18 +326,22 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
 }
 
 export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Corpus> {
-  const [calls, docs, categories, notes, textRows] = await Promise.all([
-    sb.from("calls").select("id,number,title,date,time,participants,themes,summary,actions,transcript,status,updated_at").order("number"),
+  const [calls, docs, categories, notes, textRows, leads, expenses] = await Promise.all([
+    sb.from("calls").select("id,number,title,date,time,duration_min,participants,themes,summary,actions,transcript,status,updated_at").order("number"),
     sb.from("documents").select("id,title,kind,file_name,category_id,call_id,url,source").order("created_at"),
     sb.from("categories").select("id,name"),
     sb.from("notes").select("id,title,blocks,updated_at"),
     sb.from("document_texts").select("document_id,extracted_at"),
-  ]).then(([a, b, c, d, e]) => [
+    sb.from("leads").select(LEAD_COLUMNS).order("created_at"),
+    sb.from("expenses").select(EXPENSE_COLUMNS).order("date"),
+  ]).then(([a, b, c, d, e, f, g]) => [
     must<CallRow[]>(a),
     must<DocRow[]>(b),
     must<{ id: string; name: string }[]>(c),
     must<NoteRow[]>(d),
     must<{ document_id: string; extracted_at: string }[]>(e),
+    must<LeadRow[]>(f),
+    must<ExpenseRow[]>(g),
   ] as const)
 
   // Textes des documents et transcriptions pas encore en mémoire
@@ -358,18 +368,26 @@ export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Co
     textRows.map((t) => [t.document_id, t.extracted_at]),
     notes.map((n) => [n.id, n.updated_at]),
     categories.map((c) => [c.id, c.name]),
+    leads.map((l) => [l.id, l.updated_at, l.stage]),
+    expenses.map((e) => [e.id, e.updated_at]),
+    // « À relancer », « dans 3 jours »… changent avec la date
+    fmt(new Date(), "yyyy-MM-dd"),
   ])
   const cached = built.get(userId)
   if (cached?.sig === sig) return cached.corpus
 
   const catName = new Map(categories.map((c) => [c.id, c.name]))
+  const space = buildSpace({ leads, expenses, calls, notes })
   const chunks = [
+    ...space.chunks,
     ...calls.flatMap((c) => callChunks(c, c.transcript?.path ? (transcripts.get(c.transcript.path) ?? null) : null)),
     ...docs.flatMap((d) => docChunks(d, d.category_id ? (catName.get(d.category_id) ?? null) : null, texts.get(d.id)?.pages ?? null)),
     ...notes.flatMap(noteChunks),
   ]
 
   const overview = [
+    space.overview,
+    "",
     `Appels (${calls.length}) :`,
     ...calls.map(
       (c) =>
@@ -383,7 +401,7 @@ export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Co
     ...notes.map((n) => `- « ${n.title.trim() || "Sans titre"} »`),
   ].join("\n")
 
-  const corpus: Corpus = { chunks, overview, search: buildSearch(chunks) }
+  const corpus: Corpus = { chunks, overview, search: buildSearch(chunks), live: space.live }
   built.set(userId, { sig, corpus })
   return corpus
 }
