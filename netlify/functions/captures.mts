@@ -198,7 +198,7 @@ export default async (req: Request, _context: Context) => {
   /** Une lecture complète ; échoue si la réponse n'est pas utilisable. */
   const read = async (signal: AbortSignal, who: string) => {
     let text = ""
-    await streamChat({
+    const { finish } = await streamChat({
       provider,
       signal,
       deadline: started + 24_000,
@@ -214,7 +214,7 @@ export default async (req: Request, _context: Context) => {
       onTrace: (line) => trace.push(`${who}${line}`),
     })
     const answer = readAnswer(text)
-    if (!answer) throw new LlmError(503, `réponse illisible (${text.length} caractères)`)
+    if (!answer) throw new LlmError(503, `réponse illisible (${finish}, ${text.length} caractères)`)
     return answer
   }
 
@@ -226,6 +226,8 @@ export default async (req: Request, _context: Context) => {
     const status = e instanceof LlmError ? e.status : 0
     if (status === 401 || (e instanceof LlmError && /api.?key/i.test(e.message))) return json({ error: `La clé ${provider.name} est refusée : vérifie ${provider.keyEnv} sur Netlify.`, trace }, 502)
     if (status === 429) return json({ error: "Quota gratuit atteint : réessaie dans une minute, ou demain.", code: "quota", trace }, 503)
+    // Google bloque parfois une conversation : redemander aussitôt ne servirait à rien
+    if (e instanceof LlmError && /content_filter/i.test(e.message)) return json({ error: "Google a refusé de lire ces captures (filtre de contenu).", code: "blocked", trace }, 503)
     return json({ error: "L'IA est saturée : réessaie dans une minute.", code: "busy", trace }, 503)
   } finally {
     clearTimeout(timer)

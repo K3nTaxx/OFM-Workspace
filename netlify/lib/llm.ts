@@ -222,6 +222,8 @@ export async function streamChat(opts: {
       // Rien d'écrit (toute la place prise par la réflexion) : on essaie le modèle suivant
       if (!wrote) {
         lastError = new LlmError(503, `${provider.name} (${model}) : réponse vide (${finish})`)
+        // Bloqué par son filtre : le redemander à ce modèle ne ferait que manger le quota
+        if (finish?.includes("content_filter")) dead.add(model)
         continue
       }
       // Flux coupé sans fin normale : on efface et un autre modèle recommence
