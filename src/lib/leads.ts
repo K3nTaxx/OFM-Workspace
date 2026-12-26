@@ -112,6 +112,9 @@ export function cleanInsta(text: string): string | null {
   return /^[\w.]{1,30}$/.test(t) ? t : null
 }
 
+/** « de Chloé », « d'Inès ». */
+export const ofName = (name: string) => (/^[aeiouyh]/i.test(name.normalize("NFD")) ? `d'${name}` : `de ${name}`)
+
 export const instaUrl = (handle: string) => `https://www.instagram.com/${encodeURIComponent(handle)}/`
 
 /** La fiche en quelques lignes, prête à coller à Enzo sur WhatsApp. */
@@ -150,22 +153,40 @@ Fécamp,Bruxelles,Liège,Namur,Charleroi,Mons,Genève,Lausanne,Fribourg,Neuchât
 const JOB = /(euse|iere|iste|ienne|ante|ente|rice|eure|ologue|aire|iere)s?$|^(etudiante?|coach|mannequin|barmaid|modele|photographe|chef|agent|prof|avocate|medecin|styliste|dj|sans)$/
 const LINK_WORDS = /^(a|au|aux|de|du|des|d|la|le|sur|dans|est|elle|habite|vit|ans|et|qui|vers)$/
 
-export interface ParsedLead {
+/** Ce qu'on sait d'elle, hors notes et suivi. */
+export interface LeadFacts {
   name: string
   age: number | null
   city: string | null
   job: string | null
   insta: string | null
   experience: LeadExperience | null
+}
+
+export interface ParsedLead extends LeadFacts {
   /** Âge compris, mais en dessous de 18 ans : la fiche est refusée. */
   tooYoung: boolean
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-export function parseLead(text: string): ParsedLead {
+/** La ligne qui redonne ces informations une fois relue par `parseLead` : « Inès, 23 ans, Lille, Esthéticienne, @ines.mnt ». */
+export function leadLine(l: LeadFacts): string {
+  const xp = experienceInfo(l.experience)?.tag
+  return [l.name, l.age && `${l.age} ans`, l.city, l.job, l.insta && `@${l.insta}`, xp && xp.charAt(0).toLowerCase() + xp.slice(1)].filter(Boolean).join(", ")
+}
+
+/** `known` : ville et métier déjà reconnus (lus sur des captures), retrouvés tels quels dans le texte même s'ils sont rares. */
+export function parseLead(text: string, known?: Pick<LeadFacts, "city" | "job">): ParsedLead {
   const out: ParsedLead = { name: "", age: null, city: null, job: null, insta: null, experience: null, tooYoung: false }
   let rest = ` ${text} `
+
+  for (const key of ["city", "job"] as const) {
+    const at = known?.[key] ? rest.indexOf(known[key]) : -1
+    if (at < 0) continue
+    out[key] = known![key]!
+    rest = `${rest.slice(0, at)} , ${rest.slice(at + out[key]!.length)}`
+  }
 
   const handle = rest.match(/(?:https?:\/\/)?(?:www\.)?instagram\.com\/([\w.]{1,30})[^\s,]*/i) ?? rest.match(/@([\w.]{1,30})/)
   if (handle) {
@@ -191,7 +212,7 @@ export function parseLead(text: string): ParsedLead {
 
   // Une ville connue, même en plusieurs mots (« La Rochelle », « Aix-en-Provence »)
   const words = [...rest.matchAll(/[^\s,;]+/g)].map((m) => ({ text: m[0], at: m.index }))
-  city: for (let size = 4; size >= 1; size--)
+  city: for (let size = out.city ? 0 : 4; size >= 1; size--)
     for (let i = 0; i + size <= words.length; i++) {
       // Le premier mot est le prénom, sauf s'il n'y a que lui
       if (i === 0 && words.length > size) continue

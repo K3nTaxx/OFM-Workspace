@@ -180,7 +180,7 @@ export function Sidebar() {
           />
           <NavItem
             icon={<UsersIcon size={17} />}
-            label="Profils"
+            label="Profils outreach"
             count={inProgress(leads).length}
             active={pathname === "/profils"}
             onClick={() => navigate("/profils")}

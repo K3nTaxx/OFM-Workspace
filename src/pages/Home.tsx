@@ -282,7 +282,7 @@ export function Home() {
 
               <section className="panel panel--leads" onClick={() => navigate("/profils")}>
                 <div className="panel-head">
-                  <span className="section-title">Profils</span>
+                  <span className="section-title">Profils outreach</span>
                   <button
                     type="button"
                     className="btn btn--ghost btn--icon"

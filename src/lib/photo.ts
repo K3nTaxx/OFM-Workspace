@@ -21,28 +21,32 @@ const FACE_SIDE = 320
 export const photoPath = (leadId: string) => `leads/${leadId}/${Date.now()}.jpg`
 export const facePath = (path: string) => path.replace(/\.jpg$/, "-visage.jpg")
 
-/** Première image d'un collage ou d'un dépôt. */
-export const imageIn = (data: DataTransfer | null) => [...(data?.files ?? [])].find((f) => f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name)) ?? null
+/** Images d'un collage ou d'un dépôt. */
+export const imagesIn = (data: DataTransfer | null) => [...(data?.files ?? [])].filter((f) => f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name))
+export const imageIn = (data: DataTransfer | null) => imagesIn(data)[0] ?? null
 
 export const hasFiles = (data: DataTransfer | null) => !!data && [...data.types].includes("Files")
 
-/** Ouvre le choix de photo de l'appareil (photothèque ou appareil photo sur téléphone). */
-export function pickImage(): Promise<File | null> {
+/** Ouvre le choix d'images de l'appareil (photothèque ou appareil photo sur téléphone) ; vide si on annule. */
+export function pickImages(multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input")
     input.type = "file"
     input.accept = "image/*"
+    input.multiple = multiple
     input.hidden = true
-    const done = (file: File | null) => {
+    const done = (files: File[]) => {
       input.remove()
-      resolve(file)
+      resolve(files)
     }
-    input.addEventListener("change", () => done(input.files?.[0] ?? null))
-    input.addEventListener("cancel", () => done(null))
+    input.addEventListener("change", () => done([...(input.files ?? [])]))
+    input.addEventListener("cancel", () => done([]))
     document.body.append(input)
     input.click()
   })
 }
+
+export const pickImage = async (): Promise<File | null> => (await pickImages(false))[0] ?? null
 
 export async function loadImage(url: string): Promise<HTMLImageElement> {
   const img = new Image()
@@ -73,25 +77,29 @@ export const zoomOf = (img: HTMLImageElement, size: number) => {
 }
 export const sizeAt = (img: HTMLImageElement, zoom: number) => minSide(img) * (smallest(img) / minSide(img)) ** zoom
 
-function draw(img: HTMLImageElement, from: { x: number; y: number; w: number; h: number }, w: number, h: number, quality: number): Promise<Blob> {
+/** Un morceau de l'image, redessiné à la taille voulue. */
+export function paint(img: HTMLImageElement, from: { x: number; y: number; w: number; h: number }, w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas")
   canvas.width = Math.max(1, Math.round(w))
   canvas.height = Math.max(1, Math.round(h))
   const ctx = canvas.getContext("2d")
-  if (!ctx) return Promise.reject(new Error("Image non traitée"))
+  if (!ctx) throw new Error("Image non traitée")
   ctx.fillStyle = "#1d1d20"
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingQuality = "high"
   ctx.drawImage(img, from.x, from.y, from.w, from.h, 0, 0, canvas.width, canvas.height)
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Image non traitée"))), "image/jpeg", quality))
+  return canvas
 }
+
+const jpeg = (canvas: HTMLCanvasElement, quality: number) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Image non traitée"))), "image/jpeg", quality))
 
 export async function makePhoto(img: HTMLImageElement, crop: Crop): Promise<Photo> {
   const { naturalWidth: w, naturalHeight: h } = img
   const ratio = Math.min(1, FULL_SIDE / Math.max(w, h))
   const [full, face] = await Promise.all([
-    draw(img, { x: 0, y: 0, w, h }, w * ratio, h * ratio, 0.85),
-    draw(img, { x: crop.cx - crop.size / 2, y: crop.cy - crop.size / 2, w: crop.size, h: crop.size }, Math.min(FACE_SIDE, crop.size), Math.min(FACE_SIDE, crop.size), 0.88),
+    jpeg(paint(img, { x: 0, y: 0, w, h }, w * ratio, h * ratio), 0.85),
+    jpeg(paint(img, { x: crop.cx - crop.size / 2, y: crop.cy - crop.size / 2, w: crop.size, h: crop.size }, Math.min(FACE_SIDE, crop.size), Math.min(FACE_SIDE, crop.size)), 0.88),
   ])
   return { full, face }
 }

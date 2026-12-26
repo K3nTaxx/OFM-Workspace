@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider"
 import type { Lead, LeadStage } from "../data/types"
 import { useWorkspace } from "../data/workspace"
 import { MEMBERS } from "../lib/expenses"
-import { CLOSER, instaUrl, leadMessage, LOST, moveLead, stageInfo, STAGES } from "../lib/leads"
+import { CLOSER, instaUrl, leadMessage, LOST, moveLead, ofName, stageInfo, STAGES } from "../lib/leads"
 import { usePhotoPicker } from "../ui/PhotoProvider"
 import { useUI } from "../ui/UIProvider"
 
@@ -26,7 +26,7 @@ export function useLeadActions() {
     // Envoyer à Enzo = la fiche est déjà copiée, il n'y a plus qu'à la coller sur WhatsApp
     const copying = stage === "sent" ? copyText(leadMessage(lead)) : null
     await patchLead(lead.id, (l) => moveLead(l, stage, me))
-    if (copying) toast((await copying) ? `Fiche de ${lead.name} copiée : colle-la à ${CLOSER}` : `${lead.name} est chez ${CLOSER}`)
+    if (copying) toast((await copying) ? `Fiche ${ofName(lead.name)} copiée : colle-la à ${CLOSER}` : `${lead.name} est chez ${CLOSER}`)
     else if (stage === "signed") toast(`${lead.name} est votre modèle`)
     else toast(stage === "lost" ? `${lead.name} : sans suite` : `${lead.name} : ${stageInfo(stage).label.toLowerCase().replace(CLOSER.toLowerCase(), CLOSER)}`)
   }

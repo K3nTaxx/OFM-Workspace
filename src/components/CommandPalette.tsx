@@ -80,7 +80,7 @@ export function CommandPalette() {
       { id: "go-cal", group: "Aller à", label: "Calendrier", icon: <CalendarBlankIcon size={16} />, keywords: "calendrier mois", run: go("/appels?vue=calendrier") },
       { id: "go-lib", group: "Aller à", label: "Bibliothèque", icon: <BooksIcon size={16} />, keywords: "bibliotheque pdf documents", run: go("/bibliotheque") },
       { id: "go-notes", group: "Aller à", label: "Notes", icon: <NotePencilIcon size={16} />, keywords: "notes bloc-notes", run: go("/notes") },
-      { id: "go-leads", group: "Aller à", label: "Profils", icon: <UsersIcon size={16} />, keywords: "profils filles tinder pistes modeles enzo insta closing", run: go("/profils") },
+      { id: "go-leads", group: "Aller à", label: "Profils outreach", icon: <UsersIcon size={16} />, keywords: "profils outreach filles tinder pistes modeles enzo insta closing", run: go("/profils") },
       { id: "go-money", group: "Aller à", label: "Dépenses", icon: <WalletIcon size={16} />, keywords: "depenses argent solde rembourser doit", run: go("/depenses") },
     ]
     base.splice(2, 0, {
@@ -88,7 +88,7 @@ export function CommandPalette() {
       group: "Actions",
       label: "Nouveau profil",
       icon: <UsersIcon size={16} />,
-      keywords: "profil fille tinder piste ajouter modele",
+      keywords: "profil fille tinder piste ajouter modele capture screen conversation",
       run: go("/profils?nouveau=1"),
     })
     base.splice(2, 0, {
@@ -122,7 +122,7 @@ export function CommandPalette() {
     }))
     const leadItems: Item[] = leads.map((l) => ({
       id: `lead-${l.id}`,
-      group: "Profils",
+      group: "Profils outreach",
       label: [l.name, l.age && `${l.age} ans`, l.city].filter(Boolean).join(", "),
       hint: stageInfo(l.stage).label,
       icon: <UsersIcon size={16} />,
@@ -156,7 +156,7 @@ export function CommandPalette() {
   const filtered = useMemo(() => {
     const text = q.trim()
     const nq = norm(text)
-    if (!nq) return items.filter((i) => i.group !== "Documents" && i.group !== "Profils").slice(0, 12)
+    if (!nq) return items.filter((i) => i.group !== "Documents" && i.group !== "Profils outreach").slice(0, 12)
     const found = items.filter((i) => norm(`${i.label} ${i.keywords}`).includes(nq)).slice(0, 30)
     if (text.length < 3) return found
     // Poser la question à l'assistant : en premier si ça ressemble à une question, sinon après les résultats

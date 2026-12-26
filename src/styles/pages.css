@@ -3795,6 +3795,13 @@
   box-shadow: none;
 }
 
+.lead-slot[data-missing="true"] {
+  background: var(--tag-orange-bg);
+  color: var(--tag-orange-fg);
+  font-weight: 500;
+  box-shadow: none;
+}
+
 .lead-slot > span {
   display: inline-flex;
   align-items: center;
@@ -3814,6 +3821,156 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.lead-new-notes {
+  min-height: 0;
+  padding: 7px 9px;
+  resize: none;
+  line-height: 1.45;
+}
+
+/* ---------- Captures de la conversation : le bouton, puis la pile de captures lues, à la même hauteur ---------- */
+.shots {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 6px 4px 8px;
+  border-radius: var(--r);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs);
+  text-align: left;
+}
+
+.shots--pick {
+  gap: 8px;
+  padding: 4px 10px;
+  font-weight: 500;
+  transition: background 140ms var(--ease);
+}
+
+.shots--pick:hover {
+  background: rgba(10, 132, 255, 0.22);
+}
+
+.shots--pick > svg {
+  flex: none;
+}
+
+.shots--pick .kbd {
+  margin-left: auto;
+}
+
+.shots:not(.shots--pick) {
+  background: var(--surface-sunken);
+  color: var(--text-2);
+}
+
+/* Des images survolent la fenêtre : le bouton montre où les lâcher */
+.lead-new[data-dropping="true"] .shots,
+.lead[data-dropping="true"] .shots {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.shots-pile {
+  display: flex;
+  flex: none;
+}
+
+.shot {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--surface-3);
+  box-shadow: 0 0 0 2px var(--surface-sunken);
+}
+
+.shot + .shot {
+  margin-left: -9px;
+}
+
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+
+/* La ligne de lecture qui descend sur chaque capture */
+.shot i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 40%, rgba(10, 132, 255, 0.55) 94%, #8cc8ff 94%);
+  animation: shot-read 1.5s linear infinite;
+}
+
+@keyframes shot-read {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+.shot--more {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.shots-text {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+.shots-text svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--red);
+}
+
+.shots .btn {
+  flex: none;
+}
+
+.lead-props .shots {
+  margin-bottom: 9px;
+}
+
+/* Rempli à l'instant d'après les captures */
+.lead-props .prop[data-fresh="true"],
+.lead-notes[data-fresh="true"] .textarea {
+  animation: prop-fresh 2.4s var(--ease);
+}
+
+@keyframes prop-fresh {
+  0%,
+  45% {
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 5px var(--accent-soft);
+    border-radius: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shot i {
+    display: none;
+  }
 }
 
 /* ---------- Fiche (panneau de droite) ---------- */

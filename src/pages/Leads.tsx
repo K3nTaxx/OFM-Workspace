@@ -14,7 +14,8 @@ import { PhoneLeads } from "../features/PhoneLeads"
 import { useLeadActions } from "../features/useLeadActions"
 import { memberName } from "../lib/expenses"
 import { atStage, experienceInfo, inProgress, stageInfo, STAGES, waiting, type StageInfo } from "../lib/leads"
-import { hasFiles, imageIn } from "../lib/photo"
+import { hasFiles, imageIn, imagesIn } from "../lib/photo"
+import { anyLayerOpen, isTyping } from "../ui/layers"
 import { useUI } from "../ui/UIProvider"
 import { useIsMobile } from "../ui/useIsMobile"
 
@@ -28,6 +29,8 @@ export function Leads() {
   const mobile = useIsMobile()
   const [params, setParams] = useSearchParams()
   const [adding, setAdding] = useState<LeadStage | null>(null)
+  // Captures collées sur la page (Ctrl V) : elles ouvrent un nouveau profil
+  const [pasted, setPasted] = useState<File[]>()
   const [fresh, setFresh] = useState<string | null>(null)
   const openId = params.get("profil")
   const open = leads.find((l) => l.id === openId) ?? null
@@ -41,6 +44,22 @@ export function Leads() {
     setAdding("discussion")
     setParams({}, { replace: true })
   }, [params, setParams])
+
+  useEffect(() => {
+    if (adding || openId) return
+    const onPaste = (e: ClipboardEvent) => {
+      const images = e.defaultPrevented || anyLayerOpen() || isTyping(e.target) ? [] : imagesIn(e.clipboardData)
+      if (!images.length) return
+      e.preventDefault()
+      setPasted(images)
+      setAdding("discussion")
+    }
+    window.addEventListener("paste", onPaste)
+    return () => window.removeEventListener("paste", onPaste)
+  }, [adding, openId])
+  useEffect(() => {
+    if (!adding) setPasted(undefined)
+  }, [adding])
 
   // En direct : ce que fait l'autre compte est annoncé
   const known = useRef<Map<string, LeadStage> | null>(null)
@@ -76,7 +95,7 @@ export function Leads() {
             <CaretLeftIcon size={22} />
           </button>
           <div className="toolbar-title">
-            Profils
+            Profils outreach
             {active > 0 && <small className="tnum">{active} en cours</small>}
           </div>
           <div className="toolbar-spacer" />
@@ -108,7 +127,7 @@ export function Leads() {
     <>
       <Toolbar>
         <div className="toolbar-title">
-          Profils
+          Profils outreach
           {active > 0 && <small className="tnum">{active} en cours</small>}
         </div>
         <div className="toolbar-spacer" />
@@ -126,6 +145,7 @@ export function Leads() {
             fresh={fresh}
             adding={adding}
             setAdding={setAdding}
+            pasted={pasted}
             onAdded={added}
             onOpen={(l) => openLead(l.id)}
             onMenu={onMenu}
@@ -144,6 +164,7 @@ interface BoardProps {
   fresh: string | null
   adding: LeadStage | null
   setAdding: (s: LeadStage | null) => void
+  pasted?: File[]
   onAdded: (l: Lead) => void
   onOpen: (l: Lead) => void
   onMenu: (e: React.MouseEvent, l: Lead) => void
@@ -152,7 +173,7 @@ interface BoardProps {
 }
 
 /** Le tableau (PC) : une colonne par étape, les cartes se glissent de l'une à l'autre. */
-function Board({ leads, fresh, adding, setAdding, onAdded, onOpen, onMenu, onMove, onPhoto }: BoardProps) {
+function Board({ leads, fresh, adding, setAdding, pasted, onAdded, onOpen, onMenu, onMove, onPhoto }: BoardProps) {
   const board = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState<LeadStage | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -194,7 +215,7 @@ function Board({ leads, fresh, adding, setAdding, onAdded, onOpen, onMenu, onMov
                     exit={{ height: 0, opacity: 0 }}
                     transition={CARD_SPRING}
                   >
-                    <LeadComposer stage={s.id} onAdded={onAdded} onClose={() => setAdding(null)} />
+                    <LeadComposer stage={s.id} pasted={pasted} onAdded={onAdded} onClose={() => setAdding(null)} />
                   </motion.div>
                 )}
               </AnimatePresence>

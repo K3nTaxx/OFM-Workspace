@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ArrowSquareOutIcon, CameraIcon, CheckIcon, CopyIcon, DotsThreeIcon, StarIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, ArrowSquareOutIcon, CameraIcon, CheckIcon, CopyIcon, DotsThreeIcon, ImagesIcon, StarIcon, XIcon } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
@@ -6,16 +6,19 @@ import { Segmented } from "../components/Controls"
 import { Face } from "../components/Face"
 import { DraftInput, InlineText } from "../components/Inputs"
 import { Sheet } from "../components/Overlays"
-import type { Lead, LeadExperience } from "../data/types"
+import type { Lead, LeadExperience, LeadInput } from "../data/types"
 import { useWorkspace } from "../data/workspace"
+import { CaptureError, completeLead, otherPerson, type Reading } from "../lib/captures"
 import { MEMBERS, memberName } from "../lib/expenses"
 import { fmt } from "../lib/format"
-import { cleanInsta, EXPERIENCES, instaUrl, MIN_AGE, stageIndex, stageInfo, STAGES, waiting } from "../lib/leads"
-import { hasFiles, imageIn } from "../lib/photo"
+import { cleanInsta, EXPERIENCES, instaUrl, MIN_AGE, ofName, stageIndex, stageInfo, STAGES, waiting } from "../lib/leads"
+import { hasFiles, imagesIn } from "../lib/photo"
 import { useLayer } from "../ui/layers"
 import { useUI } from "../ui/UIProvider"
+import { useCaptures } from "../ui/useCaptures"
 import { useIsMobile } from "../ui/useIsMobile"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
+import { CaptureBox } from "./CaptureBox"
 import { PhotoView } from "./PhotoView"
 import { useLeadActions } from "./useLeadActions"
 
@@ -51,7 +54,7 @@ export function LeadDetail({ lead, onClose }: { lead: Lead | null; onClose: () =
           <motion.aside
             className="lead-drawer"
             role="dialog"
-            aria-label={`Profil de ${lead.name}`}
+            aria-label={`Profil ${ofName(lead.name)}`}
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%", transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
@@ -72,7 +75,7 @@ const ageText = (v?: number | null) => (v ? String(v) : "")
 
 function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const { patchLead } = useWorkspace()
-  const { openMenu, toast } = useUI()
+  const { openMenu, toast, confirm } = useUI()
   const { move, touch, star, copy, menuFor, remove, changePhoto } = useLeadActions()
   const mobile = useIsMobile()
   const [typing, setTyping] = useState(false)
@@ -81,15 +84,69 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const wait = waiting(lead)
   const [dropping, setDropping] = useState(false)
 
-  // Image copiée (capture d'écran, clic droit « Copier l'image ») : Ctrl V n'importe où dans la fiche
-  const paste = useRef((_: Blob) => {})
-  paste.current = (image) => changePhoto(lead, image)
+  // Captures de la conversation : ce qui manque se remplit, les notes s'allongent, le reste ne change pas
+  const [filled, setFilled] = useState<{ before: Lead; patch: LeadInput } | null>(null)
+  const complete = async (read: Reading) => {
+    if (read.minor) throw new CaptureError(`D'après ces captures, elle a moins de ${MIN_AGE} ans. Rien n'a été ajouté.`)
+    if (otherPerson(lead, read)) {
+      const ok = await confirm({ title: `C'est bien ${lead.name} ?`, message: `Ces captures parlent ${ofName(read.name!)}. Rien n'a encore changé sur la fiche ${ofName(lead.name)}.`, confirmLabel: "Compléter quand même" })
+      if (!ok) return null
+    }
+    // Une note en cours d'écriture est enregistrée avant, pour ne pas écraser les nouvelles lignes
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest(".lead")) document.activeElement.blur()
+    let added: string[] = []
+    await patchLead(lead.id, (l) => {
+      const { patch, added: labels } = completeLead(l, read)
+      added = labels
+      setFilled(labels.length ? { before: l, patch } : null)
+      return patch
+    })
+    return added.length ? `Ajouté : ${added.join(", ")}` : "Rien de nouveau sur ces captures"
+  }
+  const captures = useCaptures({
+    known: () => lead,
+    onRead: complete,
+    onAway: (said, ok) => toast(`${lead.name} · ${said}`, ok ? "success" : "error"),
+  })
+  const undo = () => {
+    if (!filled) return
+    const { before, patch } = filled
+    patchLead(lead.id, (l) => {
+      const back: LeadInput = {}
+      // Ce qui a été corrigé à la main entre-temps est gardé
+      for (const key of ["age", "city", "job", "insta", "experience"] as const) if (key in patch && l[key] === patch[key]) back[key] = null
+      if (patch.notes) back.notes = l.notes === patch.notes ? before.notes : l.notes.replace(patch.notes.slice(before.notes.trimEnd().length), "")
+      return back
+    })
+    setFilled(null)
+    captures.reset()
+  }
+  // Le bouton revient tout seul, pour les captures suivantes
+  const { status, reset } = captures
+  useEffect(() => {
+    if (status !== "done") return
+    const t = window.setTimeout(reset, 12_000)
+    return () => window.clearTimeout(t)
+  }, [status, reset])
+  const isNew = (key: keyof LeadInput) => (captures.status === "done" && filled && key in filled.patch) || undefined
+
+  // Image copiée : Ctrl V n'importe où dans la fiche ; seule, elle peut être une capture ou sa photo
+  const paste = useRef((_: File[]) => {})
+  paste.current = (images) => {
+    if (images.length > 1) return captures.read(images)
+    const at = document.querySelector(".lead .shots")?.getBoundingClientRect()
+    openMenu({ x: at?.left ?? 0, y: at?.top ?? 0 }, [
+      { heading: "L'image collée, c'est…" },
+      { label: "Une capture de la conversation", icon: <ImagesIcon size={15} />, onSelect: () => captures.read(images) },
+      { label: "Sa photo", icon: <CameraIcon size={15} />, onSelect: () => changePhoto(lead, images[0]) },
+    ])
+  }
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const image = e.defaultPrevented ? null : imageIn(e.clipboardData)
-      if (!image) return
+      const images = e.defaultPrevented || document.querySelector(".sheet--photo") ? [] : imagesIn(e.clipboardData)
+      if (!images.length) return
       e.preventDefault()
-      paste.current(image)
+      paste.current(images)
     }
     window.addEventListener("paste", onPaste)
     return () => window.removeEventListener("paste", onPaste)
@@ -122,10 +179,12 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
       onDrop={(e) => {
         setDropping(false)
-        const image = imageIn(e.dataTransfer)
-        if (!image) return
+        const images = imagesIn(e.dataTransfer)
+        if (!images.length) return
         e.preventDefault()
-        changePhoto(lead, image)
+        // Plusieurs images, ou une lâchée sur le bouton des captures : à lire ; sinon c'est sa photo
+        if (images.length > 1 || (e.target as Element).closest(".shots")) captures.read(images)
+        else changePhoto(lead, images[0])
       }}
     >
       <header className="lead-head">
@@ -171,19 +230,20 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       </section>
 
       <section className="lead-props">
-        <label className="prop">
+        <CaptureBox label="Compléter avec des captures" captures={captures} onUndo={filled ? undo : undefined} />
+        <label className="prop" data-fresh={isNew("age")}>
           <span className="prop-label">Âge</span>
           <DraftInput className="input input--bare" inputMode="numeric" maxLength={2} placeholder="Ajouter" value={lead.age} format={ageText} parse={parseAge} onSave={(age) => patchLead(lead.id, { age })} />
         </label>
-        <label className="prop">
+        <label className="prop" data-fresh={isNew("city")}>
           <span className="prop-label">Ville</span>
           <DraftInput className="input input--bare" placeholder="Ajouter" value={lead.city} format={text} parse={parseText} onSave={(city) => patchLead(lead.id, { city })} />
         </label>
-        <label className="prop">
+        <label className="prop" data-fresh={isNew("job")}>
           <span className="prop-label">Métier</span>
           <DraftInput className="input input--bare" placeholder="Ajouter" value={lead.job} format={text} parse={parseText} onSave={(job) => patchLead(lead.id, { job })} />
         </label>
-        <div className="prop">
+        <div className="prop" data-fresh={isNew("insta")}>
           <span className="prop-label">Insta</span>
           <div className="prop-inline lead-insta">
             <DraftInput className="input input--bare" aria-label="Pseudo Insta" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Ajouter" value={lead.insta} format={text} parse={parseInsta} onSave={(insta) => patchLead(lead.id, { insta })} />
@@ -199,7 +259,7 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
             )}
           </div>
         </div>
-        <div className="prop">
+        <div className="prop" data-fresh={isNew("experience")}>
           <span className="prop-label">OnlyFans</span>
           <Segmented<LeadExperience>
             value={lead.experience as LeadExperience}
@@ -213,7 +273,7 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         </div>
       </section>
 
-      <NotesField value={lead.notes} onSave={(notes) => patchLead(lead.id, { notes })} />
+      <NotesField value={lead.notes} fresh={isNew("notes")} onSave={(notes) => patchLead(lead.id, { notes })} />
 
       <footer className="lead-foot">
         {lead.stage !== "lost" && lead.stage !== "signed" && (
@@ -279,7 +339,7 @@ function Track({ lead, onMove }: { lead: Lead; onMove: (s: Lead["stage"]) => voi
 }
 
 /** Notes libres : enregistrées pendant qu'on écrit (petite pause) et en quittant le champ. */
-function NotesField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+function NotesField({ value, fresh, onSave }: { value: string; fresh?: boolean; onSave: (v: string) => void }) {
   const [draft, setDraft] = useState(value)
   const latest = useRef({ draft, value, onSave })
   latest.current = { draft, value, onSave }
@@ -300,7 +360,7 @@ function NotesField({ value, onSave }: { value: string; onSave: (v: string) => v
   useEffect(() => () => void (latest.current.draft !== latest.current.value && latest.current.onSave(latest.current.draft)), [])
 
   return (
-    <section className="lead-notes">
+    <section className="lead-notes" data-fresh={fresh}>
       <span className="section-title">Notes</span>
       <textarea
         className="textarea selectable"

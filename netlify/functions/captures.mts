@@ -31,7 +31,7 @@ Qui parle :
 
 Les champs (null dès que ce n'est pas écrit clairement, ne devine jamais) :
 - readable : false si aucune capture ne montre une conversation ou un profil lisible.
-- name : son prénom, tel qu'affiché en haut de la conversation ou sur son profil. Jamais un pseudo.
+- name : son prénom seul, sans nom de famille, tel qu'affiché en haut de la conversation ou sur son profil. Jamais un pseudo.
 - age : son âge en chiffres, dit par elle ou affiché sur son profil.
 - minor : true si elle dit ou laisse comprendre qu'elle a moins de 18 ans (âge, année de naissance, collège, classe de lycée…), sinon false.
 - city : la ville où elle habite. Pas une distance (« à 12 km »), pas une ville où elle est seulement de passage.
@@ -40,7 +40,7 @@ Les champs (null dès que ce n'est pas écrit clairement, ne devine jamais) :
 - onlyfans : « never » si elle dit n'en avoir jamais fait, « before » si elle en a fait et a arrêté, « current » si elle en fait en ce moment (OnlyFans, MYM ou équivalent). null si le sujet n'est pas abordé ou si on ne sait pas.
 - notes : le résumé, 2 à 6 lignes très courtes (moins de 90 caractères chacune), en français correct avec tous les accents, style télégraphique, sans répéter les champs ci-dessus.
 
-Dans les notes, par ordre d'importance : ce qu'elle pense de la proposition (motivée, hésite, pourquoi), ses freins et ses conditions, quand elle est disponible, son numéro ou son Snap si elle le donne, ce qui aide à relancer la discussion (passion, projet, voyage, animal…), et en dernier où en est la conversation, en disant qui a fait quoi (« On lui a proposé un appel, elle n'a pas encore répondu »). Seulement ce qui est dans les captures, sans avis ni conseil, sans emoji. N'y mets rien sur sa santé, sa religion, ses opinions politiques, ses origines ou sa vie intime. S'il n'y a rien d'utile, liste vide ; pas de ligne creuse comme « Conversation en cours ».
+Dans les notes, par ordre d'importance : ce qu'elle pense de la proposition (motivée, hésite, pourquoi), ses freins et ses conditions, quand elle est disponible, son numéro ou son Snap si elle le donne, ce qui aide à relancer la discussion (passion, projet, voyage, animal…), et en dernier où en est la conversation, en disant qui a fait quoi (« On lui a proposé un appel, elle n'a pas encore répondu »). Seulement ce qui est dans les captures, sans avis ni conseil, sans emoji. N'y mets rien sur sa santé, sa religion, ses opinions politiques, ses origines ou sa vie intime. S'il n'y a rien d'utile, liste vide ; jamais de ligne creuse (« Conversation en cours », « On lui a demandé son âge, elle a répondu », « Profil Tinder, aucun message »).
 
 Exemple de notes : ["Motivée, mais veut garder son travail à côté", "Peur que ses collègues la reconnaissent", "Dispo le week-end, numéro : 06 12 34 56 78", "Part à Lisbonne en mars, fait de la danse", "On doit lui envoyer un vocal pour expliquer les pourcentages"]
 
@@ -225,8 +225,8 @@ export default async (req: Request, _context: Context) => {
     console.error("captures :", e instanceof Error ? e.message : e)
     const status = e instanceof LlmError ? e.status : 0
     if (status === 401 || (e instanceof LlmError && /api.?key/i.test(e.message))) return json({ error: `La clé ${provider.name} est refusée : vérifie ${provider.keyEnv} sur Netlify.`, trace }, 502)
-    if (status === 429) return json({ error: "Le quota gratuit de l'IA est atteint pour l'instant : réessaie dans une minute (ou demain si ça dure).", code: "quota", trace }, 503)
-    return json({ error: "L'IA gratuite de Google est saturée en ce moment : réessaie dans une minute.", code: "busy", trace }, 503)
+    if (status === 429) return json({ error: "Quota gratuit atteint : réessaie dans une minute, ou demain.", code: "quota", trace }, 503)
+    return json({ error: "L'IA est saturée : réessaie dans une minute.", code: "busy", trace }, 503)
   } finally {
     clearTimeout(timer)
   }
