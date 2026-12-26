@@ -189,7 +189,7 @@ function expenseList(expenses: Expense[]): Chunk {
     blocks: [
       `Solde actuel, remboursements compris : ${balanceText(expenses)}`,
       `Total dépensé depuis le début : ${euros(totalSpent(expenses))} en ${spent.length} dépense${spent.length > 1 ? "s" : ""}`,
-      `Avancé par chacun : ${[...paidBy(expenses)].map(([id, cents]) => `${memberName(id)} ${euros(cents)}`).join(", ")}`,
+      `Payé de sa poche, avant remboursements : ${[...paidBy(expenses)].map(([id, cents]) => `${memberName(id)} ${euros(cents)}`).join(", ")}`,
       ...(spent.length ? [`Total par mois : ${byMonth(spent).slice(0, 12).map(([key, list]) => `${monthName(key)} ${euros(totalSpent(list))}`).join(", ")}`] : []),
       ...expenses.slice(0, MAX_EXPENSES).map(expenseLine),
     ],
