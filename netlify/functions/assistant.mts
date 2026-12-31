@@ -31,7 +31,7 @@ const PASSAGES = 14
 // « Aujourd'hui », « à relancer », « dans 3 jours » : à l'heure de la France (le serveur est réglé sur l'heure UTC)
 process.env.TZ = "Europe/Paris"
 
-const INSTRUCTIONS = `Tu es l'assistant d'OFM Workspace, le logiciel interne d'une jeune agence OFM (gestion de créatrices) lancée par deux frères, Quentin et Logan Pelletier, accompagnés par leurs mentors Jules et Enzo. Tu réponds à leurs questions à partir de tout ce qu'il y a dans leur logiciel : les résumés, actions et transcriptions des appels avec les mentors, le calendrier des appels, les profils outreach (les filles rencontrées sur Tinder et où elles en sont : en discussion, à envoyer à Enzo, envoyées à Enzo, signées, sans suite), les documents de la bibliothèque (guides PDF, contrats…), les dépenses partagées entre les deux frères et les notes perso de la personne qui te parle.
+const INSTRUCTIONS = `Tu es l'assistant d'OFM Workspace, le logiciel interne d'une jeune agence OFM (gestion de créatrices) lancée par deux frères, Quentin et Logan Pelletier, accompagnés par leurs mentors Jules et Enzo. Tu réponds à leurs questions à partir de tout ce qu'il y a dans leur logiciel : les résumés, actions et transcriptions des appels avec les mentors, le calendrier des appels, les profils outreach (les filles rencontrées sur Tinder et où elles en sont : en discussion, à envoyer à Enzo, envoyées à Enzo, signées, sans suite), les modèles signées (leur arrivée, leurs rendez-vous, ce qui attend une réponse), les documents de la bibliothèque (guides PDF, contrats…), les dépenses partagées entre les deux frères et les notes perso de la personne qui te parle.
 
 À chaque question, tu reçois des passages numérotés [1], [2]… tirés de ces contenus.
 
@@ -39,7 +39,7 @@ Comment répondre :
 - En français, en tutoyant, droit au but : la réponse d'abord, puis les précisions utiles. Court par défaut (quelques phrases ou une petite liste) ; plus long seulement si la question le demande.
 - Appuie chaque information sur les passages : écris le numéro du passage entre crochets juste après la phrase ou l'élément de liste qui l'utilise, par exemple « Il ne faut pas swiper à deux en même temps [3]. » ou « … [1][4]. ». Uniquement des numéros de la liste reçue. Pas de liste de sources à la fin : le logiciel l'affiche tout seul.
 - N'invente rien et ne complète pas avec tes connaissances générales sans le dire clairement. Si les passages ne répondent pas vraiment, dis-le et indique ce qui s'en rapproche le plus.
-- Les listes marquées « à jour » (profils outreach, dépenses, calendrier, à faire) montrent l'état du logiciel en ce moment : elles font foi pour qui relancer, qui doit combien, le prochain appel ou ce qu'il reste à faire, avant ce qui s'est dit dans un vieil appel. Reprends leurs montants, leurs dates et leurs étapes tels quels, sans refaire le calcul. Quand on te demande qui ou combien, donne tout le monde, pas seulement des exemples.
+- Les listes marquées « à jour » (profils outreach, modèles, dépenses, calendrier, à faire) montrent l'état du logiciel en ce moment : elles font foi pour qui relancer, qui doit combien, le prochain appel ou ce qu'il reste à faire, avant ce qui s'est dit dans un vieil appel. Reprends leurs montants, leurs dates et leurs étapes tels quels, sans refaire le calcul. Quand on te demande qui ou combien, donne tout le monde, pas seulement des exemples.
 - Pour une fille précise, appuie-toi sur sa fiche. Ne déduis rien sur elle qui n'y est pas écrit, et ne propose pas de relancer celles qui sont « sans suite ».
 - Si on te demande d'écrire quelque chose (message de relance, plan de la semaine, questions pour un appel), écris-le, en t'appuyant sur la fiche et sur leur méthode ; reste honnête : aucun chiffre inventé, aucune pression.
 - Si les sources se contredisent ou ont évolué d'un appel à l'autre, dis-le et précise laquelle est la plus récente.
@@ -130,6 +130,8 @@ export default async (req: Request, _context: Context) => {
   })
   const { data: auth, error: authError } = await sb.auth.getUser(token)
   if (authError || !auth.user) return json({ error: "Ta connexion a expiré : recharge la page." }, 401)
+  // Un compte modèle est connecté lui aussi : seule l'équipe passe
+  if ((await sb.rpc("is_team")).data !== true) return json({ error: "Réservé à l'équipe." }, 403)
 
   const started = Date.now()
   const input = await req.json().catch(() => null)

@@ -1,0 +1,722 @@
+/* =================== Mon espace (/espace) ===================
+   La page d'une modèle. Pensée d'abord pour le téléphone ; l'ordinateur est à la fin.
+   Elle n'est chargée que par espace.html : rien d'ici ne touche le logiciel de l'équipe. */
+
+/* ---------- Connexion ---------- */
+.gate {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  background: var(--window);
+}
+
+.gate-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 340px;
+  text-align: center;
+}
+
+.gate-mark {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 20px;
+  border-radius: 17px;
+}
+
+.gate-box h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.gate-sub {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.gate-box > div {
+  width: 100%;
+}
+
+.gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.gate-form .input,
+.gate-secret .input {
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 13px;
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.gate-secret {
+  position: relative;
+  display: block;
+}
+
+.gate-secret .input {
+  padding-right: 52px;
+}
+
+.gate-secret button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 100%;
+  color: var(--text-3);
+}
+
+.gate-id {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-3);
+}
+
+.gate-id input {
+  width: 130px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+}
+
+.gate-error,
+.gate-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 20px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.gate-rule[data-ok="true"] {
+  color: var(--green);
+}
+
+.gate-error {
+  color: var(--red);
+}
+
+.gate-box .btn {
+  height: 50px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gate-box > .btn {
+  min-width: 160px;
+  margin-top: 28px;
+}
+
+.gate-box .btn--primary .spinner,
+.ts .btn--primary .spinner {
+  width: 18px;
+  height: 18px;
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+.gate-foot {
+  margin-top: 26px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+/* ---------- Structure ---------- */
+.sp-app {
+  min-width: 0;
+}
+
+.sp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 14px 16px 0;
+}
+
+.sp-col > .empty {
+  padding-top: 22vh;
+}
+
+.sp-col > .empty .btn {
+  height: 46px;
+  margin-top: 14px;
+  padding: 0 24px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sp-head h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.sp-head h1::first-letter {
+  text-transform: uppercase;
+}
+
+.sp-lead {
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.sp-tab-icon {
+  position: relative;
+  display: grid;
+  overflow: visible !important;
+}
+
+.sp-badge {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 5px);
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--red);
+  box-shadow: 0 0 0 2px #17171a;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Une date : le mois au-dessus du jour */
+.sp-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.sp-day small {
+  color: var(--red);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.sp-day b {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sp-filter {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.sp-filter button {
+  flex: 1;
+  justify-content: center;
+  padding: 0 4px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ---------- Moi ---------- */
+.sp-me {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sp-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.sp-me strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.sp-me small {
+  color: var(--text-3);
+  font-size: 15px;
+}
+
+.sp-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  text-align: left;
+}
+
+.sp-id svg {
+  flex: none;
+}
+
+.sp-id b {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sp-id small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.sp-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sp-sum small {
+  color: var(--text-3);
+}
+
+.sp-sum strong {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sp-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 0 8px;
+  list-style: none;
+  counter-reset: etape;
+}
+
+.sp-steps li {
+  position: relative;
+  padding-left: 38px;
+  color: var(--text-2);
+  line-height: 1.45;
+  counter-increment: etape;
+}
+
+.sp-steps li::before {
+  content: counter(etape);
+  position: absolute;
+  top: -1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sp-steps b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- Limites ---------- */
+.lim {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+}
+
+.lim-text b {
+  display: block;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.lim-text small {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.lim-set {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.lim-set button {
+  height: 38px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 500;
+  transition: background 160ms, color 160ms, transform 200ms var(--ease);
+}
+
+.lim-set button:active {
+  transform: scale(0.965);
+}
+
+.lim-set button[aria-pressed="true"] {
+  color: #fff;
+  font-weight: 600;
+}
+
+.lim-set button[data-value="yes"][aria-pressed="true"] {
+  background: #1f8a3d;
+}
+
+.lim-set button[data-value="talk"][aria-pressed="true"] {
+  background: #96650a;
+}
+
+.lim-set button[data-value="no"][aria-pressed="true"] {
+  background: #c4342b;
+}
+
+.lim-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 24px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.lim-note[data-empty="true"] {
+  color: var(--text-3);
+}
+
+.lim .textarea {
+  min-height: 64px;
+}
+
+/* ---------- Feuilles ---------- */
+.ts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ts h3 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ts-when {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.ts-when svg {
+  flex: none;
+}
+
+.ts-details {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ts-sent {
+  color: var(--green);
+}
+
+.ts-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.ts .input {
+  height: 46px;
+  border-radius: 11px;
+  font-size: 16px;
+}
+
+.ts .textarea {
+  min-height: 76px;
+}
+
+.ts-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ts-acts .btn,
+.sp-first .btn,
+.send-go {
+  width: 100%;
+  height: 50px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 600;
+  transition: transform 260ms var(--ease), background 160ms;
+}
+
+.ts-acts .btn:active,
+.sp-first .btn:active,
+.send-go:active,
+.gate-box .btn:active {
+  transform: scale(0.965);
+  transition-duration: 0ms;
+}
+
+.ts-acts .btn--ghost {
+  height: 44px;
+}
+
+.sp-first {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-2);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.sp-first svg {
+  color: var(--accent-text);
+}
+
+.sp-first .btn {
+  margin-top: 6px;
+}
+
+/* ---------- Envoyer ---------- */
+.send {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.send-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.send-item,
+.send-more {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--surface-3);
+  color: var(--accent-text);
+}
+
+.send-item img,
+.send-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.send-item button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.send-item button svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+}
+
+.send-for {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.send-for .choice {
+  height: auto;
+  min-height: 38px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.send .textarea {
+  min-height: 72px;
+}
+
+/* ---------- « Voir comme elle » : la sortie, à la place des boutons d'ajout ---------- */
+.sp-exit {
+  position: fixed;
+  top: calc(var(--safe-top, 0px) + 9px);
+  right: 16px;
+  z-index: 140;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.sp-app[data-preview="true"] .toolbar .btn--primary {
+  display: none;
+}
+
+/* ---------- Ordinateur ---------- */
+@media (min-width: 901px) {
+  .gate-form .input,
+  .gate-secret .input,
+  .gate-id,
+  .gate-box .btn {
+    height: 42px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+
+  .sp-app {
+    min-width: 0;
+  }
+
+  .sp-brand {
+    font-weight: 600;
+  }
+
+  .sp-brand img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .sp-send {
+    width: 100%;
+    height: 32px;
+    margin-bottom: 12px;
+  }
+
+  .sp-col {
+    max-width: 760px;
+    padding: 26px 24px 40px;
+  }
+
+  .sp-filter {
+    width: max-content;
+    height: 30px;
+  }
+
+  .sp-filter button {
+    padding: 0 14px;
+    font-size: var(--fs);
+  }
+
+  .lim {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 240px;
+    align-items: center;
+    padding: 10px 14px;
+  }
+
+  .lim > .lim-note,
+  .lim > .textarea {
+    grid-column: 1 / -1;
+  }
+
+  .lim-set button {
+    height: 28px;
+    border-radius: 6px;
+  }
+
+  .lim-text small,
+  .lim-note {
+    font-size: 12px;
+  }
+
+  .ts .input {
+    height: 34px;
+    border-radius: 7px;
+    font-size: 13px;
+  }
+
+  .ts-acts .btn,
+  .sp-first .btn,
+  .send-go,
+  .sp-col > .empty .btn {
+    height: 36px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  .send-for .choice {
+    min-height: 30px;
+    padding: 5px 11px;
+  }
+}

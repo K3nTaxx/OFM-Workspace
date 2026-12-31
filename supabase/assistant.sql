@@ -16,4 +16,4 @@ create index if not exists assistant_conversations_user_idx on public.assistant_
 alter table public.assistant_conversations enable row level security;
 drop policy if exists "mes conversations" on public.assistant_conversations;
 create policy "mes conversations" on public.assistant_conversations for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid() and (select public.is_team())) with check (user_id = auth.uid() and (select public.is_team()));

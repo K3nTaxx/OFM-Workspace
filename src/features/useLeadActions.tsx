@@ -6,6 +6,7 @@ import { MEMBERS } from "../lib/expenses"
 import { CLOSER, instaUrl, leadMessage, LOST, moveLead, ofName, stageInfo, STAGES } from "../lib/leads"
 import { usePhotoPicker } from "../ui/PhotoProvider"
 import { useUI } from "../ui/UIProvider"
+import { useModelActions } from "./models/TeamModels"
 
 const copyText = (text: string) =>
   navigator.clipboard.writeText(text).then(
@@ -20,6 +21,7 @@ export function useLeadActions() {
   const { toast, confirm } = useUI()
   const { session } = useAuth()
   const me = session?.memberId ?? MEMBERS[0].id
+  const models = useModelActions()
 
   const move = async (lead: Lead, stage: LeadStage) => {
     if (lead.stage === stage) return
@@ -27,8 +29,10 @@ export function useLeadActions() {
     const copying = stage === "sent" ? copyText(leadMessage(lead)) : null
     await patchLead(lead.id, (l) => moveLead(l, stage, me))
     if (copying) toast((await copying) ? `Fiche ${ofName(lead.name)} copiée : colle-la à ${CLOSER}` : `${lead.name} est chez ${CLOSER}`)
-    else if (stage === "signed") toast(`${lead.name} est votre modèle`)
+    // Son espace et ses identifiants se créent avec : la fenêtre montre le message à lui envoyer
+    else if (stage === "signed") await models.create(lead.name, lead.id)
     else toast(stage === "lost" ? `${lead.name} : sans suite` : `${lead.name} : ${stageInfo(stage).label.toLowerCase().replace(CLOSER.toLowerCase(), CLOSER)}`)
+    if (lead.stage === "signed") await models.undo(lead.id)
   }
 
   /** On s'est reparlé, Enzo l'a relancée… : la fiche repart à zéro pour les relances. */

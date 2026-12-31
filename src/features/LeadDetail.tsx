@@ -1,7 +1,8 @@
-import { ArrowRightIcon, ArrowSquareOutIcon, CameraIcon, CheckIcon, CopyIcon, DotsThreeIcon, ImagesIcon, StarIcon, XIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, ArrowSquareOutIcon, CameraIcon, CheckIcon, CopyIcon, DotsThreeIcon, ImagesIcon, StarIcon, UserCircleCheckIcon, XIcon } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { useNavigate } from "react-router-dom"
 import { Segmented } from "../components/Controls"
 import { Face } from "../components/Face"
 import { DraftInput, InlineText } from "../components/Inputs"
@@ -13,6 +14,7 @@ import { MEMBERS, memberName } from "../lib/expenses"
 import { fmt } from "../lib/format"
 import { cleanInsta, EXPERIENCES, instaUrl, MIN_AGE, ofName, stageIndex, stageInfo, STAGES, waiting } from "../lib/leads"
 import { hasFiles, imagesIn } from "../lib/photo"
+import { useModels } from "../models/ModelsProvider"
 import { useLayer } from "../ui/layers"
 import { useUI } from "../ui/UIProvider"
 import { useCaptures } from "../ui/useCaptures"
@@ -20,6 +22,7 @@ import { useIsMobile } from "../ui/useIsMobile"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
 import { CaptureBox } from "./CaptureBox"
 import { PhotoView } from "./PhotoView"
+import { useModelActions } from "./models/TeamModels"
 import { useLeadActions } from "./useLeadActions"
 
 const SPRING = { type: "spring", stiffness: 420, damping: 40 } as const
@@ -222,6 +225,7 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
             <ArrowRightIcon size={15} weight="bold" />
           </button>
         )}
+        {lead.stage === "signed" && <SpaceButton lead={lead} />}
         {lead.stage === "lost" && (
           <button type="button" className="btn lead-next" onClick={() => move(lead, "discussion")}>
             Reprendre la discussion
@@ -286,6 +290,20 @@ function Detail({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         </button>
       </footer>
     </div>
+  )
+}
+
+/** Closée : son espace, ses contenus et ses messages sont dans Modèles. */
+function SpaceButton({ lead }: { lead: Lead }) {
+  const navigate = useNavigate()
+  const { data } = useModels()
+  const { create } = useModelActions()
+  const model = data.access.find((a) => a.leadId === lead.id)?.modelId
+  return (
+    <button type="button" className="btn btn--primary lead-next" onClick={() => (model ? navigate(`/modeles?m=${model}`) : create(lead.name, lead.id))}>
+      <UserCircleCheckIcon size={16} />
+      {model ? "Ouvrir son espace" : "Créer son espace"}
+    </button>
   )
 }
 

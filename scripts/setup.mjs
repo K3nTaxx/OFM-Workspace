@@ -31,10 +31,15 @@ if (listError) {
 }
 for (const u of accounts) {
   const found = existing.users.find((x) => x.email === u.email)
-  const { error } = found
+  const { data, error } = found
     ? await admin.auth.admin.updateUserById(found.id, { password: u.password, user_metadata: { name: u.name } })
     : await admin.auth.admin.createUser({ email: u.email, password: u.password, email_confirm: true, user_metadata: { name: u.name } })
   console.log(error ? `✗ Compte ${u.name} : ${error.message}` : `✓ Compte ${u.name} ${found ? "à jour" : "créé"}`)
+  // Sans cette ligne, le compte se connecte mais ne voit rien (voir is_team dans supabase/roles.sql)
+  if (data?.user) {
+    const joined = await admin.from("team_members").upsert({ user_id: data.user.id, member: u.name.toLowerCase() })
+    if (joined.error) console.log(`✗ Équipe, ${u.name} : ${joined.error.message}`)
+  }
 }
 
 // 3. Tables (créées par supabase/schema.sql)

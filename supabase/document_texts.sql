@@ -8,4 +8,4 @@ create table if not exists public.document_texts (
 
 alter table public.document_texts enable row level security;
 drop policy if exists "equipe" on public.document_texts;
-create policy "equipe" on public.document_texts for all to authenticated using (true) with check (true);
+create policy "equipe" on public.document_texts for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));

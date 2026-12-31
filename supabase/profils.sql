@@ -29,7 +29,7 @@ create trigger leads_touch before update on public.leads
 
 alter table public.leads enable row level security;
 drop policy if exists "equipe" on public.leads;
-create policy "equipe" on public.leads for all to authenticated using (true) with check (true);
+create policy "equipe" on public.leads for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 do $$
 begin

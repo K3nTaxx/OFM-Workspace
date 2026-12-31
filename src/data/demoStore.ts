@@ -376,4 +376,5 @@ export function createDemoStore(currentMember: () => string | null): DataStore {
 
 export function resetDemo() {
   localStorage.removeItem(KEY)
+  localStorage.removeItem("ofm.demo.modeles.v1")
 }

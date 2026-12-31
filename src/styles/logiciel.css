@@ -1,0 +1,10 @@
+/* Tout le style du logiciel, dans l'ordre où il doit s'appliquer. Un seul fichier par page : importés un par un, les styles communs aux
+   deux pages partiraient dans un fichier à part, chargé avant les autres, et le téléphone perdrait ses réglages. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./ui.css";
+@import "./layout.css";
+@import "./components.css";
+@import "./pages.css";
+@import "./models.css";
+@import "./mobile.css";

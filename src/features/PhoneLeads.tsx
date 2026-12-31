@@ -1,10 +1,14 @@
-import { ArrowRightIcon, CaretRightIcon, PlusIcon, StarIcon, UsersIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, CaretRightIcon, PlusIcon, StarIcon, UserCircleCheckIcon, UsersIcon } from "@phosphor-icons/react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { Face } from "../components/Face"
 import { LeadFlow } from "../components/LeadFlow"
 import type { Lead, LeadStage } from "../data/types"
 import { atStage, experienceInfo, LOST, STAGES, waiting, type StageInfo } from "../lib/leads"
+import { dossier, pendingCount } from "../models/catalog"
+import { useModels } from "../models/ModelsProvider"
+import { Row } from "../models/Row"
 import { useRemembered } from "../ui/remember"
 
 const SPRING = { type: "spring", stiffness: 460, damping: 40 } as const
@@ -34,6 +38,7 @@ export function PhoneLeads({ leads, fresh, onAdd, onOpen, onMenu, onMove }: Prop
   if (!leads.length)
     return (
       <div className="people">
+        <ModelsRow />
         <div className="empty people-empty">
           <UsersIcon className="empty-icon" size={44} weight="thin" />
           <strong>Aucun profil</strong>
@@ -47,6 +52,7 @@ export function PhoneLeads({ leads, fresh, onAdd, onOpen, onMenu, onMove }: Prop
 
   return (
     <div className="people">
+      <ModelsRow />
       <LeadFlow leads={leads} selected={only} onSelect={(s) => setOnly(only === s ? null : s)} />
 
       <AnimatePresence mode="popLayout" initial={false}>
@@ -80,6 +86,25 @@ export function PhoneLeads({ leads, fresh, onAdd, onOpen, onMenu, onMove }: Prop
           </motion.section>
         )}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/** L'entrée vers les modèles, avec ce qui attend une réponse. */
+function ModelsRow() {
+  const navigate = useNavigate()
+  const { data, ready } = useModels()
+  const waiting = data.models.reduce((n, m) => n + pendingCount(m, dossier(data, m.id)), 0)
+  if (!ready) return null
+  return (
+    <div className="lg-box">
+      <Row
+        icon={<UserCircleCheckIcon size={24} />}
+        title="Modèles"
+        sub={data.models.length ? data.models.slice(0, 4).map((m) => m.name).join(", ") : "Leurs espaces, contenus et messages"}
+        end={waiting > 0 && <span className="nav-badge tnum">{waiting}</span>}
+        onClick={() => navigate("/modeles")}
+      />
     </div>
   )
 }

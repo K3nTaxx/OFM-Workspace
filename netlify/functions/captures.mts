@@ -174,9 +174,14 @@ export default async (req: Request, _context: Context) => {
   // Qui demande : la connexion du site (jeton Supabase), vérifiée auprès de Supabase
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim()
   if (!token) return json({ error: "Connecte-toi pour lire des captures." }, 401)
-  const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
   const [{ data: auth, error: authError }, input] = await Promise.all([sb.auth.getUser(token), req.json().catch(() => null) as Promise<{ images?: unknown; known?: unknown } | null>])
   if (authError || !auth.user) return json({ error: "Ta connexion a expiré : recharge la page." }, 401)
+  // Un compte modèle est connecté lui aussi : seule l'équipe passe
+  if ((await sb.rpc("is_team")).data !== true) return json({ error: "Réservé à l'équipe." }, 403)
 
   const images = (Array.isArray(input?.images) ? input.images : []).filter((i): i is string => typeof i === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(i))
   if (!images.length) return json({ error: "Aucune capture reçue." }, 400)

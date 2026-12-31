@@ -10,6 +10,7 @@ import { AssistantBubble } from "./features/AssistantBubble"
 import { DocumentPreview } from "./features/DocumentPreview"
 import { NewCallSheet } from "./features/NewCallSheet"
 import { NewDocumentSheet } from "./features/NewDocumentSheet"
+import { TeamModels } from "./features/models/TeamModels"
 import { Assistant } from "./pages/Assistant"
 import { CallDetail } from "./pages/CallDetail"
 import { Expenses } from "./pages/Expenses"
@@ -17,6 +18,7 @@ import { Calls } from "./pages/Calls"
 import { Home } from "./pages/Home"
 import { Leads } from "./pages/Leads"
 import { Library } from "./pages/Library"
+import { Models } from "./pages/Models"
 import { Notes } from "./pages/Notes"
 import { brandReady } from "./ui/assets"
 import { playEntrance } from "./ui/entrance"
@@ -83,6 +85,7 @@ function Pages() {
             <Route path="/bibliotheque" element={<Library />} />
             <Route path="/notes" element={<Notes />} />
             <Route path="/profils" element={<Leads />} />
+            <Route path="/modeles" element={<Models />} />
             <Route path="/depenses" element={<Expenses />} />
             <Route path="/assistant" element={<Assistant />} />
             <Route path="*" element={<Home />} />
@@ -123,26 +126,28 @@ function Workspace({ entrance }: { entrance: "login" | "startup" }) {
     <WorkspaceProvider>
       <UIProvider>
         <PhotoProvider>
-          <div
-            className="app"
-            onContextMenu={(e) => {
-              // Comme une application : pas de menu du navigateur, sauf dans les champs et le texte sélectionnable
-              if (!(e.target as HTMLElement).closest("input, textarea, .selectable")) e.preventDefault()
-            }}
-          >
-            <Sidebar />
-            <main className="main">
-              <Pages />
-              <AssistantBubble />
-              <StatusBar />
-            </main>
-            <TabBar />
-          </div>
-          <Entrance kind={entrance} />
-          <CommandPalette />
-          <NewCallSheet />
-          <NewDocumentSheet />
-          <DocumentPreview />
+          <TeamModels>
+            <div
+              className="app"
+              onContextMenu={(e) => {
+                // Comme une application : pas de menu du navigateur, sauf dans les champs et le texte sélectionnable
+                if (!(e.target as HTMLElement).closest("input, textarea, .selectable")) e.preventDefault()
+              }}
+            >
+              <Sidebar />
+              <main className="main">
+                <Pages />
+                <AssistantBubble />
+                <StatusBar />
+              </main>
+              <TabBar />
+            </div>
+            <Entrance kind={entrance} />
+            <CommandPalette />
+            <NewCallSheet />
+            <NewDocumentSheet />
+            <DocumentPreview />
+          </TeamModels>
         </PhotoProvider>
         <ContextMenu />
         <ConfirmDialog />

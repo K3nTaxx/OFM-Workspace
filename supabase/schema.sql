@@ -1,7 +1,38 @@
 -- Workspace OFM — schéma de la base Supabase
--- À coller une seule fois dans Supabase : SQL Editor → New query → Run.
+-- À coller une seule fois dans Supabase : SQL Editor → New query → Run. Ensuite : npm run setup (comptes), puis
+-- npm run sql -- supabase/modeles.sql (espace modèle).
 
 create extension if not exists pgcrypto;
+
+-- ---------- Équipe (règles communes, voir aussi roles.sql) ----------
+-- Qui fait partie de l'équipe. Avant l'espace modèle, tout compte connecté voyait tout ; désormais, chaque règle passe
+-- par is_team() : un compte modèle ne peut lire ni les appels, ni la bibliothèque, ni les profils, ni les dépenses.
+create table if not exists public.team_members (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  member text not null unique
+);
+
+insert into public.team_members (user_id, member)
+select id, split_part(email, '.', 1) from auth.users where email in ('quentin.ofm@example.com', 'logan.ofm@example.com')
+on conflict do nothing;
+
+create or replace function public.is_team() returns boolean
+  language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.team_members where user_id = auth.uid())
+$$;
+
+-- Qui parle : « quentin », « logan », ou rien pour un compte modèle
+create or replace function public.team_member() returns text
+  language sql stable security definer set search_path = '' as $$
+  select member from public.team_members where user_id = auth.uid()
+$$;
+
+revoke all on function public.is_team(), public.team_member() from public, anon;
+grant execute on function public.is_team(), public.team_member() to authenticated, service_role;
+
+alter table public.team_members enable row level security;
+drop policy if exists "equipe" on public.team_members;
+create policy "equipe" on public.team_members for select to authenticated using ((select public.is_team()));
 
 -- ---------- Tables ----------
 create table if not exists public.categories (
@@ -68,11 +99,11 @@ alter table public.calls enable row level security;
 alter table public.documents enable row level security;
 
 drop policy if exists "equipe" on public.categories;
-create policy "equipe" on public.categories for all to authenticated using (true) with check (true);
+create policy "equipe" on public.categories for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 drop policy if exists "equipe" on public.calls;
-create policy "equipe" on public.calls for all to authenticated using (true) with check (true);
+create policy "equipe" on public.calls for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 drop policy if exists "equipe" on public.documents;
-create policy "equipe" on public.documents for all to authenticated using (true) with check (true);
+create policy "equipe" on public.documents for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 -- ---------- Temps réel : ce que l'un modifie apparaît chez l'autre ----------
 do $$
@@ -88,13 +119,13 @@ values ('files', 'files', false)
 on conflict (id) do nothing;
 
 drop policy if exists "equipe lit" on storage.objects;
-create policy "equipe lit" on storage.objects for select to authenticated using (bucket_id = 'files');
+create policy "equipe lit" on storage.objects for select to authenticated using (bucket_id = 'files' and (select public.is_team()));
 drop policy if exists "equipe ajoute" on storage.objects;
-create policy "equipe ajoute" on storage.objects for insert to authenticated with check (bucket_id = 'files');
+create policy "equipe ajoute" on storage.objects for insert to authenticated with check (bucket_id = 'files' and (select public.is_team()));
 drop policy if exists "equipe modifie" on storage.objects;
-create policy "equipe modifie" on storage.objects for update to authenticated using (bucket_id = 'files');
+create policy "equipe modifie" on storage.objects for update to authenticated using (bucket_id = 'files' and (select public.is_team()));
 drop policy if exists "equipe supprime" on storage.objects;
-create policy "equipe supprime" on storage.objects for delete to authenticated using (bucket_id = 'files');
+create policy "equipe supprime" on storage.objects for delete to authenticated using (bucket_id = 'files' and (select public.is_team()));
 
 -- ---------- Catégories de départ ----------
 insert into public.categories (name, color, position)
@@ -129,7 +160,7 @@ create trigger notes_touch before update on public.notes
 alter table public.notes enable row level security;
 drop policy if exists "mes notes" on public.notes;
 create policy "mes notes" on public.notes for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid() and (select public.is_team())) with check (user_id = auth.uid() and (select public.is_team()));
 
 do $$
 begin
@@ -174,7 +205,7 @@ create trigger expenses_touch before update on public.expenses
 
 alter table public.expenses enable row level security;
 drop policy if exists "equipe" on public.expenses;
-create policy "equipe" on public.expenses for all to authenticated using (true) with check (true);
+create policy "equipe" on public.expenses for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 do $$
 begin
@@ -190,7 +221,7 @@ create table if not exists public.document_texts (
 
 alter table public.document_texts enable row level security;
 drop policy if exists "equipe" on public.document_texts;
-create policy "equipe" on public.document_texts for all to authenticated using (true) with check (true);
+create policy "equipe" on public.document_texts for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 -- Conversations de l'assistant (historique façon ChatGPT) : chacun ne voit, ne modifie et ne supprime que les siennes.
 -- exchanges = les questions et réponses (avec leurs sources), dans l'ordre. updated_at = dernière question posée
@@ -210,7 +241,7 @@ create index if not exists assistant_conversations_user_idx on public.assistant_
 alter table public.assistant_conversations enable row level security;
 drop policy if exists "mes conversations" on public.assistant_conversations;
 create policy "mes conversations" on public.assistant_conversations for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid() and (select public.is_team())) with check (user_id = auth.uid() and (select public.is_team()));
 
 -- Profils (pistes Tinder), suivis par l'équipe : de la première discussion jusqu'à la signature.
 -- stage : discussion (on parle sur Tinder) → ready (partante, à envoyer à Enzo) → sent (chez Enzo) → signed (notre modèle),
@@ -243,7 +274,7 @@ create trigger leads_touch before update on public.leads
 
 alter table public.leads enable row level security;
 drop policy if exists "equipe" on public.leads;
-create policy "equipe" on public.leads for all to authenticated using (true) with check (true);
+create policy "equipe" on public.leads for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 do $$
 begin

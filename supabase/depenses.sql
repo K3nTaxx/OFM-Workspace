@@ -23,7 +23,7 @@ create trigger expenses_touch before update on public.expenses
 
 alter table public.expenses enable row level security;
 drop policy if exists "equipe" on public.expenses;
-create policy "equipe" on public.expenses for all to authenticated using (true) with check (true);
+create policy "equipe" on public.expenses for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
 
 do $$
 begin

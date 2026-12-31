@@ -6,7 +6,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { fmt } from "../../src/lib/format.ts"
-import { buildSpace, EXPENSE_COLUMNS, LEAD_COLUMNS, type ExpenseRow, type LeadRow, type Space } from "./espace.ts"
+import { buildSpace, EXPENSE_COLUMNS, LEAD_COLUMNS, type ExpenseRow, type LeadRow, type ModelAccessRow, type ModelRow, type ModelTaskRow, type Space } from "./espace.ts"
 
 export type ChunkKind = "resume" | "actions" | "transcription" | "document" | "note" | "profil" | "depenses" | "calendrier"
 
@@ -325,8 +325,28 @@ function must<T>(res: { data: T | null; error: { message: string } | null }): T 
   return res.data as T
 }
 
+/** Les modèles signées, sans rien de sensible : ni identifiant, ni code, ni limites, ni contenus, ni messages, ni revenus. */
+async function loadModels(sb: SupabaseClient) {
+  const [models, access, tasks, toWatch, unread, limits] = await Promise.all([
+    sb.from("models").select("id,name,signed_on,adult_checked_at,created_at").order("created_at"),
+    sb.from("model_private").select("model_id,activated_at,blocked_at,steps"),
+    sb.from("model_tasks").select("model_id,kind,title,due,time,status,created_by").neq("status", "declined"),
+    sb.from("model_files").select("model_id").eq("purpose", "content").eq("status", "new"),
+    sb.from("model_messages").select("model_id").eq("author", "model").is("read_at", null),
+    sb.from("model_limits").select("model_id"),
+  ])
+  return {
+    models: must<ModelRow[]>(models),
+    access: must<ModelAccessRow[]>(access),
+    tasks: must<ModelTaskRow[]>(tasks),
+    toWatch: must<{ model_id: string }[]>(toWatch),
+    unread: must<{ model_id: string }[]>(unread),
+    limits: must<{ model_id: string }[]>(limits),
+  }
+}
+
 export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Corpus> {
-  const [calls, docs, categories, notes, textRows, leads, expenses] = await Promise.all([
+  const [[calls, docs, categories, notes, textRows, leads, expenses], models] = await Promise.all([Promise.all([
     sb.from("calls").select("id,number,title,date,time,duration_min,participants,themes,summary,actions,transcript,status,updated_at").order("number"),
     sb.from("documents").select("id,title,kind,file_name,category_id,call_id,url,source").order("created_at"),
     sb.from("categories").select("id,name"),
@@ -342,7 +362,7 @@ export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Co
     must<{ document_id: string; extracted_at: string }[]>(e),
     must<LeadRow[]>(f),
     must<ExpenseRow[]>(g),
-  ] as const)
+  ] as const), loadModels(sb)])
 
   // Textes des documents et transcriptions pas encore en mémoire
   const missing = textRows.filter((t) => texts.get(t.document_id)?.at !== t.extracted_at).map((t) => t.document_id)
@@ -370,6 +390,7 @@ export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Co
     categories.map((c) => [c.id, c.name]),
     leads.map((l) => [l.id, l.updated_at, l.stage]),
     expenses.map((e) => [e.id, e.updated_at]),
+    models,
     // « À relancer », « dans 3 jours »… changent avec la date
     fmt(new Date(), "yyyy-MM-dd"),
   ])
@@ -377,7 +398,7 @@ export async function loadCorpus(sb: SupabaseClient, userId: string): Promise<Co
   if (cached?.sig === sig) return cached.corpus
 
   const catName = new Map(categories.map((c) => [c.id, c.name]))
-  const space = buildSpace({ leads, expenses, calls, notes })
+  const space = buildSpace({ leads, expenses, calls, notes, models })
   const chunks = [
     ...space.chunks,
     ...calls.flatMap((c) => callChunks(c, c.transcript?.path ? (transcripts.get(c.transcript.path) ?? null) : null)),

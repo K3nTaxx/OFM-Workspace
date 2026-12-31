@@ -11,6 +11,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   UploadSimpleIcon,
+  UserCircleCheckIcon,
   UsersIcon,
   WalletIcon,
 } from "@phosphor-icons/react"
@@ -20,6 +21,8 @@ import { useNavigate } from "react-router-dom"
 import { useWorkspace } from "../data/workspace"
 import { relativeDay } from "../lib/format"
 import { stageInfo } from "../lib/leads"
+import { accessState } from "../models/catalog"
+import { useModels } from "../models/ModelsProvider"
 import { useUI } from "../ui/UIProvider"
 import { useLayer } from "../ui/layers"
 
@@ -42,6 +45,7 @@ const norm = (s: string) =>
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, openNewCall, openNewDoc, setPreviewDocId } = useUI()
   const { calls, documents, categories, notes, leads, store, refresh } = useWorkspace()
+  const { data: space } = useModels()
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [active, setActive] = useState(0)
@@ -81,6 +85,7 @@ export function CommandPalette() {
       { id: "go-lib", group: "Aller à", label: "Bibliothèque", icon: <BooksIcon size={16} />, keywords: "bibliotheque pdf documents", run: go("/bibliotheque") },
       { id: "go-notes", group: "Aller à", label: "Notes", icon: <NotePencilIcon size={16} />, keywords: "notes bloc-notes", run: go("/notes") },
       { id: "go-leads", group: "Aller à", label: "Profils outreach", icon: <UsersIcon size={16} />, keywords: "profils outreach filles tinder pistes modeles enzo insta closing", run: go("/profils") },
+      { id: "go-models", group: "Aller à", label: "Modèles", icon: <UserCircleCheckIcon size={16} />, keywords: "modeles espace contenus closees messages revenus limites", run: go("/modeles") },
       { id: "go-money", group: "Aller à", label: "Dépenses", icon: <WalletIcon size={16} />, keywords: "depenses argent solde rembourser doit", run: go("/depenses") },
     ]
     base.splice(2, 0, {
@@ -129,6 +134,15 @@ export function CommandPalette() {
       keywords: `${l.job ?? ""} ${l.insta ?? ""} ${l.notes}`,
       run: go(`/profils?profil=${l.id}`),
     }))
+    const modelItems: Item[] = space.models.map((m) => ({
+      id: `model-${m.id}`,
+      group: "Modèles",
+      label: m.name,
+      hint: accessState(space.access.find((a) => a.modelId === m.id) ?? null).label,
+      icon: <UserCircleCheckIcon size={16} />,
+      keywords: "modele espace contenus messages",
+      run: go(`/modeles?m=${m.id}`),
+    }))
     const callItems: Item[] = calls.map((c) => ({
       id: `call-${c.id}`,
       group: "Appels",
@@ -150,8 +164,8 @@ export function CommandPalette() {
         setPreviewDocId(d.id)
       },
     }))
-    return [...base, ...leadItems, ...callItems, ...noteItems, ...docItems]
-  }, [calls, documents, categories, notes, leads, store, refresh, navigate, openNewCall, openNewDoc, setPreviewDocId])
+    return [...base, ...modelItems, ...leadItems, ...callItems, ...noteItems, ...docItems]
+  }, [calls, documents, categories, notes, leads, space, store, refresh, navigate, openNewCall, openNewDoc, setPreviewDocId])
 
   const filtered = useMemo(() => {
     const text = q.trim()

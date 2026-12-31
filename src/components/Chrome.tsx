@@ -9,6 +9,7 @@ import {
   PlayCircleIcon,
   PlusIcon,
   SignOutIcon,
+  UserCircleCheckIcon,
   UsersIcon,
   WalletIcon,
 } from "@phosphor-icons/react"
@@ -19,9 +20,13 @@ import { resetDemo } from "../data/demoStore"
 import { useWorkspace } from "../data/workspace"
 import { modKey, plural } from "../lib/format"
 import { inProgress } from "../lib/leads"
+import { dossier, pendingCount } from "../models/catalog"
+import { useModels } from "../models/ModelsProvider"
 import { useUI } from "../ui/UIProvider"
 import { CallThumbnail } from "./CallThumbnail"
 import { Avatar } from "./Controls"
+
+export { Toolbar } from "./Toolbar"
 
 /** Logo « OFM WORKSPACE » (PNG généré par outils/logo.py), sans encadré. */
 export function Logo() {
@@ -32,6 +37,7 @@ function NavItem({
   icon,
   label,
   count,
+  badge,
   active,
   onClick,
   sub,
@@ -40,6 +46,8 @@ function NavItem({
   icon: ReactNode
   label: string
   count?: number
+  /** Ce qui attend une réponse : pastille bleue, à la place du nombre. */
+  badge?: number
   active?: boolean
   onClick: () => void
   sub?: boolean
@@ -55,7 +63,7 @@ function NavItem({
     >
       {icon}
       <span className="nav-item-label">{label}</span>
-      {count !== undefined && <span className="nav-item-count">{count}</span>}
+      {badge ? <span className="nav-badge tnum">{badge}</span> : count !== undefined && <span className="nav-item-count">{count}</span>}
     </button>
   )
 }
@@ -104,7 +112,7 @@ export function TabBar() {
   const { pathname } = useLocation()
   const { paletteOpen, setPaletteOpen } = useUI()
   const tabs = [
-    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/" || pathname.startsWith("/appels") || pathname === "/notes" || pathname === "/profils", to: "/" },
+    { key: "home", label: "Accueil", Icon: HouseIcon, active: pathname === "/" || pathname.startsWith("/appels") || pathname === "/notes" || pathname === "/profils" || pathname === "/modeles", to: "/" },
     { key: "lib", label: "Bibliothèque", Icon: BooksIcon, active: pathname === "/bibliotheque", to: "/bibliotheque" },
     { key: "ai", label: "Assistant", Icon: ChatsCircleIcon, active: pathname === "/assistant", to: "/assistant" },
     { key: "money", label: "Dépenses", Icon: WalletIcon, active: pathname === "/depenses", to: "/depenses" },
@@ -143,6 +151,7 @@ export function Sidebar() {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const { calls, documents, notes, leads } = useWorkspace()
+  const { data } = useModels()
   const { setPaletteOpen, openNewCall } = useUI()
   const { session } = useAuth()
   const openProfile = useProfileMenu()
@@ -184,6 +193,14 @@ export function Sidebar() {
             count={inProgress(leads).length}
             active={pathname === "/profils"}
             onClick={() => navigate("/profils")}
+          />
+          <NavItem
+            icon={<UserCircleCheckIcon size={17} />}
+            label="Modèles"
+            count={data.models.length || undefined}
+            badge={data.models.reduce((n, m) => n + pendingCount(m, dossier(data, m.id)), 0)}
+            active={pathname === "/modeles"}
+            onClick={() => navigate("/modeles")}
           />
           <NavItem
             icon={<BooksIcon size={17} />}
@@ -236,19 +253,6 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
-  )
-}
-
-export function Toolbar({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <header className="toolbar">
-      {children}
-      {busy && (
-        <div className="toolbar-progress">
-          <span />
-        </div>
-      )}
-    </header>
   )
 }
 

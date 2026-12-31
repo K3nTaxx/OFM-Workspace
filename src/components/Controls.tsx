@@ -1,8 +1,7 @@
 import { motion } from "framer-motion"
 import { CheckIcon, XIcon } from "@phosphor-icons/react"
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
-import { callType, themeColor } from "../data/catalog"
-import type { CallType, TagColor } from "../data/types"
+import type { TagColor } from "../data/types"
 
 /**
  * Position de l'option active dans son conteneur, pour le fond ou le trait qui glisse dessous. Mesurée par rapport au
@@ -67,17 +66,6 @@ export function Tag({ color = "gray", children, onRemove }: { color?: TagColor; 
     </span>
   )
 }
-
-export const TypeTag = ({ type }: { type: CallType }) => {
-  const t = callType(type)
-  return <Tag color={t.color}>{t.label}</Tag>
-}
-
-export const ThemeTag = ({ label, onRemove }: { label: string; onRemove?: () => void }) => (
-  <Tag color={themeColor(label)} onRemove={onRemove}>
-    {label}
-  </Tag>
-)
 
 export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (

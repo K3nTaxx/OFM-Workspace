@@ -10,7 +10,13 @@
   VITE_SUPABASE_URL = "https://hpoascjovaeamnjhnxcs.supabase.co"
   VITE_SUPABASE_ANON_KEY = "sb_publishable_nSEUtrUMPo3UZ-w7oUqbfA_PQ3s26h3"
 
-# Application monopage : toutes les routes renvoient vers index.html
+# L'espace d'une modèle : sa propre page, sans rien du logiciel de l'équipe
+[[redirects]]
+  from = "/espace/*"
+  to = "/espace.html"
+  status = 200
+
+# Application monopage : toutes les autres routes renvoient vers index.html
 [[redirects]]
   from = "/*"
   to = "/index.html"

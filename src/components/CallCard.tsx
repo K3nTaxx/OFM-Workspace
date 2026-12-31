@@ -6,7 +6,7 @@ import { useWorkspace } from "../data/workspace"
 import { duration, relativeDay } from "../lib/format"
 import { useUI } from "../ui/UIProvider"
 import { CallThumbnail } from "./CallThumbnail"
-import { TypeTag } from "./Controls"
+import { TypeTag } from "./CallTags"
 
 export function useCallActions() {
   const navigate = useNavigate()

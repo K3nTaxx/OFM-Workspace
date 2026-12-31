@@ -14,6 +14,7 @@ import {
   PlayCircleIcon,
   SidebarSimpleIcon,
   StopIcon,
+  UserCircleCheckIcon,
   UsersIcon,
   WalletIcon,
   WarningCircleIcon,
@@ -35,6 +36,7 @@ import { stageInfo } from "../lib/leads"
 import { useRemembered } from "../ui/remember"
 import { useIsMobile } from "../ui/useIsMobile"
 import { useKeyboardInset } from "../ui/useKeyboardInset"
+import { useModels } from "../models/ModelsProvider"
 import { useUI } from "../ui/UIProvider"
 
 // Espace insécable avant « ? » : le point d'interrogation ne passe jamais seul à la ligne
@@ -101,6 +103,7 @@ const cleanTitle = (title: string) => title.replace(/^APPEL #\d+\s*/i, "").trim(
 /** Nom, précision et icône d'une source, d'après ce qu'elle est dans le logiciel (titre du modèle en secours). */
 function useDescribe() {
   const { calls, documents, notes, categories, leads } = useWorkspace()
+  const { models } = useModels().data
   return (source: string, fallback: string): { label: string; meta: string; icon: ReactNode } => {
     const url = new URL(source, window.location.origin)
     const callId = url.pathname.match(/^\/appels\/([^/]+)$/)?.[1]
@@ -131,6 +134,7 @@ function useDescribe() {
       const name = fallback.match(/« (.+) »/)?.[1]
       return name ? { label: name, meta: "Profil outreach", icon: <UsersIcon size={16} /> } : { label: "Profils outreach", meta: "Liste complète", icon: <UsersIcon size={16} /> }
     }
+    if (url.pathname === "/modeles") return { label: models.find((m) => m.id === url.searchParams.get("m"))?.name ?? "Modèles", meta: "Modèle", icon: <UserCircleCheckIcon size={16} /> }
     if (url.pathname === "/depenses") return { label: "Dépenses", meta: "Solde et historique", icon: <WalletIcon size={16} /> }
     if (url.pathname === "/appels") return { label: "Calendrier", meta: "Appels prévus et passés", icon: <CalendarBlankIcon size={16} /> }
     if (url.pathname === "/") return { label: "À faire", meta: "Actions pas encore cochées", icon: <ListChecksIcon size={16} /> }
@@ -560,7 +564,7 @@ function Welcome({
         <ChatsCircleIcon className="asst-welcome-icon" size={40} weight="thin" />
         <h1>Pose ta question</h1>
         <p>
-          L'assistant cherche dans les profils, les appels, le calendrier, la bibliothèque, les dépenses et tes notes, et cite ses sources.
+          L'assistant cherche dans les profils, les modèles, les appels, le calendrier, la bibliothèque, les dépenses et tes notes, et cite ses sources.
         </p>
       </motion.div>
       <div className="asst-examples">
